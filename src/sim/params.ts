@@ -46,7 +46,7 @@ export const PARAMS = {
   /** How much the flock that is deeper right here out-shoves the thinner one. A straight front is even; a pocket melts. */
   depth: 0.6,
   /** Extra sideways shove for the deeper flock, so the last of a pocket does not linger. */
-  pocket: 0.4,
+  pocket: 0.8,
   /** Small flocks shove harder. 0 turns it off. */
   underdog: 1,
 

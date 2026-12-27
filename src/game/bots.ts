@@ -50,9 +50,6 @@ const SKILLS: Skill[] = [
   { ...NONE, every: 11, pace: 1, slop: 1.5, wrap: 0.9, bell: 0.7, bellFlee: 0.4, need: 0.8, retreats: true, reads: true },
   { every: 8, pace: 1, slop: 0.7, wrap: 1, bell: 1, bellFlee: 1, bellGraze: true, apart: 8, hold: 0.4, need: 0.8, retreats: true, reads: true, feels: true, traps: true, wily: true },
 ];
-//DEV
-Object.assign(SKILLS[3], JSON.parse(process.env.L3 ?? "{}")); Object.assign(SKILLS[2], JSON.parse(process.env.L2 ?? "{}"));
-//END
 
 type Mode = 'gather' | 'wander' | 'head' | 'round' | 'close' | 'snipe' | 'away' | 'trap';
 
