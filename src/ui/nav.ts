@@ -1,5 +1,5 @@
 /** Moving round the menus with arrows, WASD or a gamepad. Tab, mouse and touch work by themselves. */
-const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), a[href], [tabindex="0"]';
+const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), textarea, a[href], [tabindex="0"]';
 
 export class Nav {
   /** The part of the page being steered. Null while playing. */
@@ -26,15 +26,18 @@ export class Nav {
 
   private key = (e: KeyboardEvent): void => {
     if (!this.root) return;
-    const field = e.target instanceof HTMLInputElement ? e.target : null, typing = field?.type === 'text', slider = field?.type === 'range';
+    const field = e.target instanceof HTMLInputElement ? e.target : null, typing = field?.type === 'text' || e.target instanceof HTMLTextAreaElement, slider = field?.type === 'range';
     document.documentElement.classList.add('keyed');
-    if (e.key === 'Escape' || (e.key === 'Backspace' && !typing)) { e.preventDefault(); if (!e.repeat) this.onBack(); return; }
+    if (e.key === 'Escape' || (e.key === 'Backspace' && !typing)) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.onBack(); return; }
     const dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key] ?? (typing ? undefined : { KeyW: 'up', KeyA: 'left', KeyS: 'down', KeyD: 'right' }[e.code]);
     if (!dir) return;
     if ((typing || slider) && (dir === 'left' || dir === 'right')) return;
     e.preventDefault();
     this.move(dir);
   };
+
+  /** A new page is up: buttons already held down do not count on it. */
+  settle(): void { this.a = this.b = true; }
 
   items(): HTMLElement[] {
     return this.root ? [...this.root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => e.offsetParent !== null || e.getClientRects().length > 0) : [];

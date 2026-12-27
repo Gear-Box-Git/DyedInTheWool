@@ -34,6 +34,7 @@ export class Hud {
   private readonly notes = h('div', { class: 'notes', role: 'status' });
   private readonly call = h('div', { class: 'call', role: 'status' });
   private readonly tide = h('div', { class: 'tag tide', hidden: true });
+  private readonly wait = h('div', { class: 'tag waiting', role: 'status', hidden: true });
   private readonly goal = h('div', { class: 'tag goal', hidden: true });
   private readonly goalText = h('span');
   private readonly goalBar = h('i');
@@ -70,7 +71,7 @@ export class Hud {
     this.mark.setAttribute('aria-hidden', 'true');
     this.el = h('div', { class: 'hud' },
       h('div', { class: 'top' }, h('div', { class: 'card' }, h('div', {}, this.left, this.right), this.bar), h('div', { class: 'under' }, bells, this.goal, this.tide)),
-      this.call, this.notes, this.stick, pause, this.bigBell);
+      this.call, this.notes, this.wait, this.stick, pause, this.bigBell);
     this.el.prepend(this.mark);
     this.refresh();
   }
@@ -121,6 +122,12 @@ export class Hud {
       const r = sim.rams[mine[0]], s = sim.map.spawns[this.o.config.seats[mine[0]].spawn];
       if (Math.hypot(r.x - s[0], r.y - s[1]) < 2) this.note(NUDGE, -1, 6000);
     }
+  }
+
+  /** Why nothing is moving, online. */
+  setWait(text: string): void {
+    this.wait.hidden = !text;
+    if (text) say(this.wait, text);
   }
 
   setGoal(text: string, progress: number): void {

@@ -21,19 +21,27 @@ export interface MatchResult {
   level?: DroveLevel;
   verdict?: DroveVerdict;
   stars?: number;
+  /** Why it stopped early, for a match over the network. */
+  cut?: string;
 }
-/** What online play plugs in. */
-export interface OnlineLink {
-  /** `read` gives the stick for a seat on this machine and uses up its bell. */
-  makeSource(read: (seat: number) => RamInput): InputSource;
-  /** Called once the match exists. */
-  attach?(sim: Sim, runner: MatchRunner): void;
-  /** How fast to run to stay level with the others. 1 is normal. */
-  rate?(): number;
+/** A match over the network. It keeps its own clock and goes on by itself in a hidden tab. OnlineMatch in src/net fits. */
+export interface OnlineMatchLike {
+  readonly config: MatchConfig;
+  readonly runner: MatchRunner;
+  /** Seconds until the first tick. */
+  readonly countdown: number;
+  /** Who we are waiting for, once it is worth mentioning. */
+  readonly waitText: string;
+  /** Set when the match cannot go on. */
+  readonly endText: string;
+  /** Once per drawn frame. Returns how far we are into the next tick. */
+  advance(): number;
 }
 export interface StartOptions {
   level?: DroveLevel;
-  online?: OnlineLink;
+  online?: OnlineMatchLike;
+  /** Told where to read the local stick, for online play. */
+  setRead?: (f: () => RamInput) => void;
   onEnd: (r: MatchResult) => void;
   onPause?: () => void;
   /** Skip the count-in. For tests. */
@@ -83,7 +91,6 @@ export class Stage {
   private raf = 0;
   private last = 0;
   private readonly ro: ResizeObserver;
-  private hiddenTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(root: HTMLElement, settings: Settings) {
     this.root = root;
@@ -143,11 +150,12 @@ export class Stage {
     this.covered = false;
     const { input } = this;
     const mine = config.seats.map((s, i) => (s.driver.kind === 'human' ? i : -1)).filter((i) => i >= 0);
-    const device = (i: number): Device => { const d = config.seats[i].driver; return mine.length === 1 ? 'any' : d.kind === 'human' ? (d.device as Device) : 'any'; };
+    const device = (i: number): Device => { const d = config.seats[i].driver; return mine.length <= 1 ? 'any' : d.kind === 'human' ? (d.device as Device) : 'any'; };
     let runner: MatchRunner;
     const read = (seat: number) => input.take(device(seat), runner.sim.rams[seat]);
-    const source = opts.online ? opts.online.makeSource(read) : { take: () => config.seats.map((_, i) => (mine.includes(i) ? read(i) : STILL)) };
-    runner = new MatchRunner(config, source, createBot);
+    const source: InputSource = { take: () => config.seats.map((_, i) => (mine.includes(i) ? read(i) : STILL)) };
+    runner = opts.online?.runner ?? new MatchRunner(config, source, createBot);
+    opts.setRead?.(() => (this.match?.runner === runner && input.active ? read(mine[0]) : STILL));
     input.clear();
     input.active = true;
     input.toWorld = (x, y) => this.view.toWorld(x, y);
@@ -158,7 +166,6 @@ export class Stage {
     this.root.append(hud.el);
     const m: Match = (this.match = { runner, opts, mine, hud, countIn: opts.now ? 0 : COUNT_IN, ending: -1, hinted: 0, stars: 0, done: false });
     runner.onTick = (sim) => this.tick(m, sim);
-    opts.online?.attach?.(runner.sim, runner);
     const c = mine.length === 1 ? runner.sim.rams[mine[0]].colour : -1;
     if (!opts.now) hud.shout(c >= 0 ? `You are ${FLOCKS[c].dye}` : 'Find your ram', opts.level ? droveGoalText(opts.level) : 'Touch a white sheep and it is yours.', c, COUNT_IN * 1000);
     this.sound.ui('start');
@@ -196,11 +203,11 @@ export class Stage {
     if (!m.mine.length) return null;
     return m.mine.some((i) => m.runner.sim.rams[i].colour === m.runner.sim.winner);
   }
-  private decide(m: Match, words: string, colour: number, won: boolean | null): void {
+  private decide(m: Match, words: string, colour: number, won: boolean | null, sub = ''): void {
     m.ending = 0;
     m.hud.el.classList.add('over');
-    m.hud.shout(words, '', colour, 0);
-    this.sound.ui(won === false ? 'lose' : 'win');
+    m.hud.shout(words, sub, colour, 0);
+    this.sound.ui(won === false || sub ? 'lose' : 'win');
   }
 
   private result(m: Match): MatchResult {
@@ -209,10 +216,12 @@ export class Stage {
     const last = [...sim.counts, sim.loose];
     if (sim.phase !== 'over') history.push(last);
     const won = this.won(m), winner = sim.phase === 'over' ? sim.winner : won ? sim.rams[m.mine[0]].colour : sim.colours.reduce((a, c) => (sim.counts[c] > sim.counts[a] ? c : a), sim.colours[0]);
+    const cut = sim.phase !== 'over' ? m.opts.online?.endText : '';
     const sundown = level ? -1 : Math.round(sim.p.matchSeconds - sim.p.sundownSeconds);
     return {
       config, sim, mine: m.mine, won,
-      blanket: { rows: weave(history), moments: findMoments(history, sundown), winner, mapName: config.map.name, when: Date.now(), title: resultTitle(sim) },
+      blanket: { rows: weave(history), moments: findMoments(history, sundown), winner: cut ? -1 : winner, mapName: config.map.name, when: Date.now(), title: cut ? 'Never finished' : resultTitle(sim) },
+      ...(cut ? { cut } : {}),
       ...(level ? { level, verdict: m.verdict!, stars: m.stars } : {}),
     };
   }
@@ -254,14 +263,19 @@ export class Stage {
     if (m?.done) return;
     if (m) {
       let alpha = 1;
-      if (m.countIn > 0) {
+      const net = m.opts.online;
+      if (net) {
+        alpha = net.advance();
+        m.hud.setWait(net.waitText);
+        if (net.countdown > 0) this.input.clearBells();
+        if (net.endText && m.ending < 0) this.decide(m, 'It ends here', -1, null, net.endText);
+      } else if (m.countIn > 0) {
         if (!m.runner.paused) m.countIn -= dt;
         this.input.clearBells();
       } else if (m.ending < 0 || (m.opts.level && m.runner.sim.phase !== 'over')) {
         // Once a level is won the flock carries on at half speed while the words sink in.
-        alpha = m.runner.advance(dt * (m.ending < 0 ? (m.opts.online?.rate?.() ?? 1) : 0.5));
+        alpha = m.runner.advance(dt * (m.ending < 0 ? 1 : 0.5));
       }
-      m.hud.el.classList.toggle('waiting', m.runner.waiting);
       if (m.ending >= 0 && !m.runner.paused) {
         m.ending += dt;
         if (m.ending > LAST_BEAT) { const r = this.result(m); m.done = true; m.hud.el.hidden = true; this.input.active = false; m.opts.onEnd(r); return; }
@@ -275,19 +289,9 @@ export class Stage {
   }
 
   private onVisible = (): void => {
-    const m = this.match, hidden = document.hidden;
-    if (this.hiddenTimer) { clearInterval(this.hiddenTimer); this.hiddenTimer = null; }
-    if (!m) return;
-    if (!m.opts.online) { if (hidden && m.ending < 0 && !m.runner.paused) m.opts.onPause?.(); return; }
-    // Frames stop in a hidden tab, but friends are waiting for our sticks.
-    if (hidden) {
-      let was = performance.now();
-      this.hiddenTimer = setInterval(() => {
-        const now = performance.now();
-        for (let left = Math.min(3, (now - was) / 1000); left > 0; left -= 0.15) this.step(Math.min(0.15, left), false);
-        was = now;
-      }, 200);
-    }
+    const m = this.match;
+    // Online the others will not wait, and the match looks after itself.
+    if (m && !m.opts.online && document.hidden && m.ending < 0 && !m.runner.paused) m.opts.onPause?.();
   };
 
   /** Run the match on without waiting for the clock. For playtests. */
@@ -302,7 +306,6 @@ export class Stage {
     cancelAnimationFrame(this.raf);
     this.end();
     this.back = null;
-    if (this.hiddenTimer) clearInterval(this.hiddenTimer);
     document.removeEventListener('visibilitychange', this.onVisible);
     this.ro.disconnect();
     this.input.detach();

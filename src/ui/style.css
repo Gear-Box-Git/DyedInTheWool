@@ -115,12 +115,13 @@ input[type='range'] { appearance: none; -webkit-appearance: none; flex: 1.4 1 8r
 input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 1.5rem; height: 2rem; background: var(--ink); clip-path: polygon(10% 4%, 92% 0, 100% 94%, 4% 100%); }
 input[type='range']::-moz-range-thumb { width: 1.5rem; height: 2rem; border: 0; border-radius: 0; background: var(--ink); }
 .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0 2rem; } .keys div { display: flex; gap: .8rem; padding: .5rem 0; border-top: .12rem solid var(--felt); } .keys dt { font-weight: 700; flex: 0 0 7rem; }
-.busy { opacity: .5; pointer-events: none; }
+.busy .go { opacity: .5; pointer-events: none; }
 .status { text-align: center; font-weight: 700; margin-bottom: .8rem; } .online > .why { text-align: center; margin-bottom: .6rem; }
 .gate { display: flex; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; background: var(--plum); color: #fff; padding: .8rem 1.1rem; clip-path: var(--snip); } .gate button { display: inline-flex; gap: .5em; align-items: center; }
 .code { font: 400 2.4rem/1 var(--cut); letter-spacing: .06em; flex: 1; user-select: text; }
 .seats { display: grid; gap: .5rem; } .seats li { display: flex; align-items: center; gap: .8rem; background: var(--c); color: var(--on); padding: .4rem .9rem .4rem .4rem; min-height: 4rem; clip-path: var(--snip); } .seats li > span { flex: 1; } .seats img { width: 3.2rem; height: 3.2rem; border-radius: .2rem; object-fit: cover; } .seats small { display: block; } .seats i { font-style: normal; font-weight: 700; }
-.seats li.open { background: var(--felt); padding-left: 1.2rem; opacity: .75; } .hostbox { display: grid; gap: .6rem; } .hostbox .step { min-width: 9rem; background: var(--felt); }
+.seats li.open { background: var(--felt); padding-left: 1.2rem; opacity: .75; } .hostbox { display: grid; gap: .6rem; } .seats li button { flex: none; } .letter { display: grid; gap: .6rem; } textarea { font: .9rem/1.3 ui-monospace, monospace; width: 100%; height: 6.5em; border: .18rem solid var(--ink); border-radius: .2rem; padding: .5em; resize: none; background: #fff; color: var(--ink); user-select: text; word-break: break-all; } .plain { background: transparent; text-decoration: underline; padding-inline: 0; clip-path: none; }
+.hostbox .step { min-width: 9rem; background: var(--felt); }
 
 /* The long drove */
 .journey { flex: 1 1 18rem; min-height: 11rem; overflow-x: auto; overflow-y: hidden; background: #7fa045; margin-top: -.4rem; scrollbar-width: none; } .journey::-webkit-scrollbar { display: none; }
@@ -175,7 +176,7 @@ input[type='range']::-moz-range-thumb { width: 1.5rem; height: 2rem; border: 0; 
 .bigbell { --fill: 100%; position: absolute; right: calc(1.4rem + var(--safe-r)); bottom: calc(1.6rem + var(--safe-b)); width: 5.4rem; height: 5.4rem; border-radius: 50%; clip-path: none; padding: 1.45rem; color: var(--ink); background: conic-gradient(var(--yel) var(--fill), #cfc4a4 0); box-shadow: 0 0 0 .3rem var(--wool); opacity: .8; touch-action: none; } .bigbell .icon { width: 100%; height: 100%; } .bigbell.ready { opacity: 1; }
 .stick { position: absolute; left: 0; top: 0; width: 0; height: 0; } .stick::before { content: ''; position: absolute; left: -52px; top: -52px; width: 104px; height: 104px; border-radius: 50%; border: 4px solid rgb(255 255 255 / .75); background: rgb(32 26 20 / .15); } .stick i { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: var(--wool); }
 .mark { position: absolute; inset: 0; width: 100%; height: 100%; } .mark polygon { fill: rgb(255 255 255 / .14); stroke: #fff; stroke-width: 3; stroke-dasharray: 11 8; }
-.waiting::after { content: 'Waiting for the others'; position: absolute; left: 50%; bottom: 4.5rem; transform: translateX(-50%); background: var(--ink); color: #fff; padding: .4rem 1rem; border-radius: .6rem; animation: late 1.2s; } @keyframes late { 0%, 70% { opacity: 0; } }
+.waiting { position: absolute; left: 50%; top: 45%; transform: translateX(-50%); background: var(--ink); color: #fff; }
 .sorry { padding: 12vh 8vw; background: var(--wool); height: 100%; } .sorry h1 { font-size: 3rem; margin-bottom: 1rem; }
 
 /* Upright phones */

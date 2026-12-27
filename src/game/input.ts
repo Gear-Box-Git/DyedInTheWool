@@ -110,10 +110,15 @@ export class Input {
   /** Press a bell from elsewhere, such as the button on a phone. */
   ring(device: Device = 'touch'): void { this.rung.add(device); }
 
-  key(e: Pick<KeyboardEvent, 'code' | 'repeat' | 'preventDefault'>, down: boolean): void {
+  key(e: Pick<KeyboardEvent, 'code' | 'repeat' | 'preventDefault'> & { stopImmediatePropagation?: () => void }, down: boolean): void {
     if (!down) { this.down.delete(e.code); return; }
     if (!this.active) return;
-    if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); if (!e.repeat) this.onPause(); return; }
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      // The page that opens must not see the same key press and close again.
+      e.preventDefault(); e.stopImmediatePropagation?.();
+      if (!e.repeat) this.onPause();
+      return;
+    }
     for (const [d, k] of Object.entries(KEYS)) {
       const bell = k.bell.includes(e.code);
       if (!bell && ![k.up, k.down, k.left, k.right].some((s) => s.includes(e.code))) continue;

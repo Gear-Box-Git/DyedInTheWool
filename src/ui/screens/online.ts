@@ -23,7 +23,8 @@ export function onlineScreen(app: App, code = codeFromUrl(location.hash)): Scree
     h('section', {}, h('h2', {}, 'Open a gate'), h('p', {}, 'You get a link to send. Friends who open it turn up here.'),
       h('button', { class: 'go', 'data-first': !code, onclick: () => lobby.host(who()) }, 'Host a match')),
     h('section', {}, h('h2', {}, 'Walk through one'), h('p', {}, 'Type the code a friend sent you.'),
-      h('div', { class: 'row' }, codeBox, h('button', { class: 'go', 'data-first': !!code, onclick: join }, 'Join'))));
+      h('div', { class: 'row' }, codeBox, h('button', { class: 'go', 'data-first': !!code, onclick: join }, 'Join'))),
+    h('section', { class: 'wide' }, letterBox('No code? Paste an invitation text', 'Paste the whole invitation here', 'Make the reply', 'Send this reply back, then wait here', (t) => lobby.acceptInvite(t, who()))));
 
   const share = h('button', { onclick: async () => {
     let ok = false;
@@ -36,9 +37,18 @@ export function onlineScreen(app: App, code = codeFromUrl(location.hash)): Scree
   const ready = h('button', { class: 'go', onclick: () => lobby.setReady(!me()?.ready) });
   const me = () => lobby.seats.find((x) => x.who === 'you');
   const land = mapPicker(app, () => lobby.mapId, (id) => lobby.setMap(id));
+  const invite = h('div', { class: 'letter' });
+  const letters = () => invite.replaceChildren(h('button', { class: 'plain', onclick: async () => {
+    invite.replaceChildren(h('p', {}, 'Writing it out.'));
+    const text = await lobby.makeInvite(who());
+    if (!text) { letters(); return; }
+    invite.replaceChildren(h('p', {}, 'Send this to one friend. They send a reply back. Use it within a few minutes.'), copyBox(text),
+      letterBox('Their reply', 'Paste the reply here', 'Let them in', '', async (t) => ((await lobby.acceptReply(t)) ? '' : null)), h('button', { class: 'plain', onclick: letters }, 'Put it away'));
+  } }, 'Invite by text instead'));
+  letters();
   const room = h('div', { class: 'setup' },
     h('section', { class: 'lander' }, land.el, guestLand),
-    h('section', { class: 'flocks' }, h('div', { class: 'gate' }, h('span', {}, 'Code'), codeText, share, linkBox), seats, hostBox, ready));
+    h('section', { class: 'flocks' }, h('div', { class: 'gate' }, h('span', {}, 'Code'), codeText, share, linkBox), seats, hostBox, ready, invite));
 
   let shown: HTMLElement | null = null;
   const draw = () => {
@@ -50,7 +60,7 @@ export function onlineScreen(app: App, code = codeFromUrl(location.hash)): Scree
     start.hidden = !(open && lobby.isHost);
     start.setAttribute('aria-disabled', String(!lobby.canStart));
     if (!open) return;
-    codeText.textContent = lobby.code; linkBox.value = lobby.link;
+    codeText.textContent = lobby.code || 'None today'; share.hidden = !lobby.link; invite.hidden = !lobby.isHost; linkBox.value = lobby.link;
     const mine = me();
     ready.hidden = lobby.isHost;
     ready.textContent = mine?.ready ? 'Ready. Waiting for the host' : 'I am ready';
@@ -60,20 +70,39 @@ export function onlineScreen(app: App, code = codeFromUrl(location.hash)): Scree
     if (!lobby.isHost) guestLand.replaceChildren(...[...land.el.querySelector('.land')!.childNodes].map((n) => (n instanceof HTMLCanvasElement ? copyOf(n) : n.cloneNode(true))));
     const k = (document.activeElement as HTMLElement | null)?.dataset?.k;
     seats.replaceChildren(...lobby.seats.map((x) => h('li', { class: `c${x.colour}` },
-      h('img', { src: app.portrait(x.colour), alt: '' }), h('span', {}, h('b', {}, x.name, x.who === 'you' ? ' (you)' : ''), h('small', {}, x.note ?? (x.who === 'computer' ? 'Computer' : FLOCKS[x.colour].name))),
+      h('img', { src: app.portrait(x.colour), alt: '' }), h('span', {}, h('b', {}, x.name, x.who === 'you' ? ' (you)' : ''), h('small', {}, `${FLOCKS[x.colour].name}. ${x.note}`)),
       x.who === 'you'
-        ? h('button', { 'data-k': 'colour', 'aria-label': 'Change your colour', onclick: () => { const used = lobby.seats.map((q) => q.colour); for (let i = 1; i < 4; i++) { const c = (x.colour + i) % 4; if (!used.includes(c)) { lobby.setColour(c); return; } } } }, 'Change')
-        : h('i', {}, x.ready || x.who === 'computer' ? 'Ready' : 'Not yet'))),
-    ...Array.from({ length: Math.max(0, 4 - lobby.seats.length) }, () => h('li', { class: 'open' }, 'Room for one more')));
+        ? h('button', { 'data-k': 'colour', 'aria-label': 'Change your colour', onclick: () => { for (let i = 1; i < 4; i++) { const c = (x.colour + i) % 4; if (lobby.canWear(c)) { lobby.setColour(c); return; } } } }, 'Change')
+        : [h('i', {}, x.ready ? 'Ready' : 'Not yet'), lobby.isHost ? h('button', { 'aria-label': `Show ${x.name} out`, onclick: () => lobby.kick(x.id) }, '×') : null])),
+    ...Array.from({ length: Math.max(0, 4 - lobby.seats.length) }, (_, i) => h('li', { class: 'open' }, i < lobby.computers ? 'A computer ram' : 'Room for one more')));
     hostBox.replaceChildren(...(lobby.isHost ? [
-      h('div', { class: 'row' }, h('b', {}, 'Computer rams'), stepper('Computer rams', String(lobby.computers), (d) => lobby.setComputers(Math.max(0, Math.min(4 - lobby.seats.filter((q) => q.who !== 'computer').length, lobby.computers + d))))),
+      h('div', { class: 'row' }, h('b', {}, 'Computer rams'), stepper('Computer rams', String(lobby.computers), (d) => lobby.setComputers(Math.max(0, Math.min(4 - lobby.seats.length, lobby.computers + d))))),
+      h('div', { class: 'row' }, h('b', {}, 'Flocks'), choice('Flocks', [[false, 'One each'], [true, 'Two teams']], () => lobby.teams, (v) => lobby.setTeams(v))),
       h('div', { class: 'row' }, h('b', {}, 'How long'), choice('How long', [[false, '5 minutes'], [true, '3 minutes']], () => lobby.quick, (v) => lobby.setQuick(v))),
-    ] : [h('p', {}, `${lobby.quick ? 'Three' : 'Five'} minutes. The host picks the land.`)]));
+    ] : [h('p', {}, `${lobby.quick ? 'Three' : 'Five'} minutes${lobby.teams ? ', two teams' : ''}. The host picks the land.`)]));
     if (k) body.querySelector<HTMLElement>(`[data-k="${CSS.escape(k)}"]`)?.focus();
   };
   const off = lobby.onChange(draw);
   draw();
   return { back, gone: off, el: page({ title: 'Online', tone: 'plum', back, action: start }, body) };
+}
+/** A text to pass on, with a button that copies it. */
+function copyBox(text: string): HTMLElement {
+  const t = h('textarea', { readonly: true, 'aria-label': 'Text to send' }, text);
+  const b = h('button', { onclick: async () => { try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { t.select(); b.textContent = 'Copy it from the box'; } } }, 'Copy text');
+  return h('div', { class: 'letter' }, t, b);
+}
+/** A box to paste a text into. `send` gives back a text to pass on, '' for done, or null if it was no good. */
+function letterBox(title: string, hint: string, action: string, after: string, send: (t: string) => Promise<string | null>): HTMLElement {
+  const t = h('textarea', { placeholder: hint, 'aria-label': title, spellcheck: 'false' }), box = h('div', { class: 'letter' });
+  const go = h('button', { onclick: async () => {
+    if (!t.value.trim()) { t.focus(); return; }
+    const r = await send(t.value);
+    if (r) box.replaceChildren(h('p', {}, after), copyBox(r));
+    else { go.textContent = r === null ? 'That was not it. Try again' : 'Letting them in'; if (r === '') t.value = ''; }
+  } }, action);
+  box.append(h('button', { class: 'plain', onclick: () => { box.replaceChildren(h('b', {}, title), t, go); t.focus(); } }, title));
+  return box;
 }
 function copyOf(c: HTMLCanvasElement): HTMLCanvasElement {
   const d = h('canvas', { width: c.width, height: c.height });

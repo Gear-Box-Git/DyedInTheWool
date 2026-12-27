@@ -1,6 +1,6 @@
-import type { MatchConfig, MapDef } from '../contracts.ts';
+import type { MatchConfig, MapDef, RamInput } from '../contracts.ts';
 import type { DroveLevel } from '../drove/levels.ts';
-import { Stage, type MatchResult, type OnlineLink } from '../game/session.ts';
+import { Stage, type MatchResult, type OnlineMatchLike } from '../game/session.ts';
 import { drawMapThumb } from '../maps/thumb.ts';
 import { createPortraits } from '../render/portrait.ts';
 import { Barn } from './barn.ts';
@@ -31,7 +31,7 @@ export interface Screen {
 export interface Launch {
   config: () => MatchConfig;
   level?: DroveLevel;
-  online?: OnlineLink;
+  online?: OnlineMatchLike;
   /** Where "change" goes afterwards. */
   from: () => Screen;
 }
@@ -74,7 +74,7 @@ export class App {
       const b = (e.target as Element).closest('button');
       if (b && !b.dataset.quiet) this.stage.sound.ui(b.classList.contains('back') ? 'back' : 'pick');
     });
-    lobby.onStart((config, online) => this.play({ config: () => config, online, from: () => onlineScreen(this, '') }));
+    lobby.onStart((online) => this.play({ config: () => online.config, online, from: () => onlineScreen(this, '') }));
     this.applySettings();
     this.home();
   }
@@ -93,6 +93,7 @@ export class App {
     this.layer.replaceChildren(s.el);
     this.stage.covered = !s.clear;
     this.nav.root = s.el;
+    this.nav.settle();
     this.nav.focus(s.el.querySelector<HTMLElement>('[data-first]') ?? this.nav.items()[0]);
     s.el.scrollTop = 0;
   }
@@ -112,7 +113,7 @@ export class App {
     this.launch = l;
     this.clear();
     this.stage.start(l.config(), {
-      ...(l.level ? { level: l.level } : {}), ...(l.online ? { online: l.online } : {}),
+      ...(l.level ? { level: l.level } : {}), ...(l.online ? { online: l.online, setRead: (f: () => RamInput) => this.lobby.setRead(f) } : {}),
       onEnd: (r) => this.finish(r),
       onPause: () => this.pause(),
     });
@@ -131,7 +132,7 @@ export class App {
   }
   /** Leave the match for the page it was set up on. */
   leave(quit = true): void {
-    if (quit && this.launch?.online) this.lobby.leave();
+    if (this.launch?.online) { if (quit) this.lobby.leave(); else this.lobby.backToRoom(); }
     const from = this.launch?.from;
     this.stage.menu();
     this.show(from ? from() : titleScreen(this));
@@ -141,7 +142,7 @@ export class App {
     if (r.level && r.won) {
       this.droveStars[r.level.id] = Math.max(this.droveStars[r.level.id] ?? 0, r.stars ?? 1);
       store.set(DROVE_KEY, this.droveStars);
-    } else if (!r.level) this.barn.hang(r.blanket);
+    } else if (!r.level && !r.cut) this.barn.hang(r.blanket);
     this.stage.sound.music('blanket');
     this.show(resultsScreen(this, r));
   }

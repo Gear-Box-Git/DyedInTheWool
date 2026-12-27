@@ -12,6 +12,7 @@ import { titleScreen } from './title.ts';
 export function remark(r: MatchResult): string {
   const { sim } = r, w = sim.winner;
   if (r.level) return r.won ? (r.stars === 3 ? 'Nobody could have done it better. Nobody was watching either.' : r.stars === 2 ? 'Neatly done.' : 'It counts.') : (r.verdict?.text ? `${r.verdict.text}. The sheep are happy to try again.` : 'The sheep are happy to try again.');
+  if (r.cut) return r.cut;
   if (w < 0) return 'The sheep are as surprised as you are.';
   const total = sim.n || 1, share = sim.counts[w] / total;
   const second = Math.max(0, ...sim.colours.filter((c) => c !== w).map((c) => sim.counts[c]));
@@ -44,6 +45,6 @@ export function resultsScreen(app: App, r: MatchResult): Screen {
           h('button', { 'data-first': !again && !next, onclick: () => app.leave(false) }, r.level ? 'Back to the road' : app.canPlayAgain ? 'Change the hill' : 'Back to the gate'),
           save, hang,
           h('button', { onclick: () => { if (!app.canPlayAgain) app.lobby.leave(); app.go(titleScreen); } }, 'Home')),
-        r.level ? null : h('p', { class: 'fine' }, 'Read it from the top. The wider a colour, the more sheep it held. It is hanging in your barn.'))),
+        r.level ? null : h('p', { class: 'fine' }, 'Read it from the top. The wider a colour, the more sheep it held.' + (r.cut ? '' : ' It is hanging in your barn.')))),
   };
 }
