@@ -621,7 +621,85 @@ export class Sim {
     mix(this.rng.s);
     return h >>> 0;
   }
+
+  /** Every array that shapes the ticks to come (or the picture), in snapshot order. */
+  private stateArrays(): (Float32Array | Uint8Array)[] {
+    const all: (Float32Array | Uint8Array)[] = [
+      this.x, this.y, this.px, this.py, this.vx, this.vy, this.wx, this.wy, this.jam, this.dye, this.calm, this.press,
+      this.colour, this.running, this.swimming, this.friends, this.out, this.empty,
+    ];
+    for (const c of this.colours) all.push(this.dens[c], this.flow[c]!.dist, this.flow[c]!.owner);
+    return all;
+  }
+
+  /**
+   * The whole state as bytes. A Sim built from the same setup and given these bytes carries on exactly
+   * as this one would. Anything new that outlives a tick must be added here (tests/netsnapshot.test.ts notices).
+   */
+  snapshot(): Uint8Array {
+    const arrays = this.stateArrays(), rows = this.history.length;
+    let size = SNAP_HEAD + this.rams.length * 64 + rows * 20;
+    for (const a of arrays) size += a.byteLength;
+    const out = new Uint8Array(size), v = new DataView(out.buffer);
+    [SNAP_MAGIC, this.n, this.tick, this.rng.s, PHASES.indexOf(this.phase), this.winner, this.rams.length, rows]
+      .forEach((q, i) => v.setInt32(i * 4, q, true));
+    let o = SNAP_HEAD;
+    for (const r of this.rams) for (const q of [r.x, r.y, r.vx, r.vy, r.hx, r.hy, r.run, r.cool]) { v.setFloat64(o, q, true); o += 8; }
+    for (const row of this.history) for (const q of row) { v.setInt32(o, q, true); o += 4; }
+    for (const a of arrays) { out.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), o); o += a.byteLength; }
+    return out;
+  }
+
+  /** Take over a snapshot. Returns false, changing nothing, if it does not belong to a match like this one. */
+  restore(s: Uint8Array): boolean {
+    if (s.byteLength < SNAP_HEAD) return false;
+    const v = new DataView(s.buffer, s.byteOffset, s.byteLength), head = (i: number) => v.getInt32(i * 4, true);
+    const rows = head(7), arrays = this.stateArrays();
+    if (head(0) !== SNAP_MAGIC || head(1) !== this.n || head(6) !== this.rams.length) return false;
+    if (head(2) < 0 || !PHASES[head(4)] || head(5) < -1 || head(5) >= COLOURS || rows < 1 || rows > 100000) return false;
+    let size = SNAP_HEAD + this.rams.length * 64 + rows * 20;
+    for (const a of arrays) size += a.byteLength;
+    if (s.byteLength !== size) return false;
+    // It may have come from a stranger: refuse numbers that would index outside an array.
+    let o = SNAP_HEAD;
+    for (let i = 0; i < this.rams.length * 8; i++, o += 8) if (!Number.isFinite(v.getFloat64(o, true))) return false;
+    o += rows * 20;
+    for (const a of arrays) {
+      if (a === this.colour) {
+        for (let i = 0; i < this.n; i++) if (s[o + i] !== LOOSE && !this.colours.includes(s[o + i])) return false;
+      } else if (a instanceof Float32Array && !this.colours.some((c) => this.flow[c]!.dist === a)) {
+        for (let i = 0; i < a.length; i++) if (!Number.isFinite(v.getFloat32(o + i * 4, true))) return false;
+      }
+      o += a.byteLength;
+    }
+
+    this.tick = head(2);
+    this.rng.s = head(3);
+    this.phase = PHASES[head(4)];
+    this.winner = head(5);
+    this.events = [];
+    o = SNAP_HEAD;
+    const num = () => { const q = v.getFloat64(o, true); o += 8; return q; };
+    for (const r of this.rams) {
+      r.x = num(); r.y = num(); r.vx = num(); r.vy = num(); r.hx = num(); r.hy = num(); r.run = num(); r.cool = num();
+    }
+    this.history.length = 0;
+    for (let k = 0; k < rows; k++) {
+      const row: number[] = [];
+      for (let i = 0; i < COLOURS + 1; i++) { row.push(v.getInt32(o, true)); o += 4; }
+      this.history.push(row);
+    }
+    for (const a of arrays) { new Uint8Array(a.buffer, a.byteOffset, a.byteLength).set(s.subarray(o, o + a.byteLength)); o += a.byteLength; }
+    for (const c of this.colours) this.flow[c]!.directions();
+    this.terrain.setTime(this.time);
+    this.recount();
+    return true;
+  }
 }
 
 /** Neighbour search cell, a little wider than any range used between two sheep. */
 const CELL = 1.4;
+
+const PHASES: Phase[] = ['gather', 'shove', 'sundown', 'over'];
+const SNAP_MAGIC = 0x44495457;
+const SNAP_HEAD = 32;

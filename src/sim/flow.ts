@@ -126,7 +126,8 @@ export class FlowField {
     }
   }
 
-  private directions(): void {
+  /** Rebuild dx, dy from dist. Called by solve, and after dist has been restored from a snapshot. */
+  directions(): void {
     const { w, h, dist, dx, dy } = this;
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
