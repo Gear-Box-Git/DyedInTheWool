@@ -135,9 +135,9 @@ export function makeTrees(land: Land, rng: Rng, q: Quality, live: Live, far: [nu
     const holes: number[][] = [];
     for (let i = 0; i < 200 && holes.length < area / 210; i++) {
       const x = rng.range(x0, x1), y = rng.range(y0, y1);
-      if (land.wood(x, y) < -3.6 && holes.every((h) => Math.hypot(h[0] - x, (h[1] - y) * 1.6) > 9)) holes.push([x, y, rng.range(1.1, 2.1), rng.range(0.55, 0.9)]);
+      if (land.wood(x, y) < -3.6 && holes.every((h) => Math.hypot(h[0] - x, (h[1] - y) * 1.6) > 9)) holes.push([x, y, rng.range(1.6, 2.9), rng.range(0.55, 0.9)]);
     }
-    for (const [size, tries] of [[1.75, 3], [1.3, 5], [0.92, 8]] as const)
+    for (const [size, tries] of [[2.2, 3], [1.5, 4], [0.95, 7]] as const)
       for (let i = 0, n = (area / (size * size)) * tries; i < n; i++) {
         const x = rng.range(x0, x1), y = rng.range(y0, y1), d = -land.wood(x, y), s = size * scale * rng.range(0.88, 1.14);
         // Keep the leaves inside the edge the sheep feel, with more room on the far side where a tall crown would hide them.

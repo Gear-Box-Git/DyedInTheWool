@@ -254,7 +254,7 @@ export function makeTufts(land: Land, rng: Rng, noiseAt: (u: number, v: number) 
     mesh.setColorAt(i, K.copy(lo).lerp(hi, t));
   });
   mesh.receiveShadow = true;
-  mesh.castShadow = q === 'high';
+  // Blades throw no shadow: thousands of tiny ones only turn the whole field dull.
   mesh.frustumCulled = false;
   if (q === 'low') return [mesh];
 
