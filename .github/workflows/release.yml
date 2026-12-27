@@ -1,0 +1,22 @@
+name: Release
+# Push a tag such as v1.0.0 and the playable file is attached to a release.
+on:
+  push: { tags: ['v*'] }
+permissions: { contents: write }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      # This repository uses SHA-256 commit ids, which actions/checkout@v4 cannot fetch.
+      - name: Check out
+        run: |
+          git clone -q "https://github.com/${{ github.repository }}.git" .
+          git checkout -q "${{ github.ref_name }}"
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: cp dist/index.html DyedInTheWool.html
+      - run: gh release create "${{ github.ref_name }}" DyedInTheWool.html --repo "${{ github.repository }}" --title "Dyed in the Wool ${{ github.ref_name }}" --notes-file docs/RELEASE.md
