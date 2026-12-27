@@ -90,17 +90,22 @@ vec3 sheepPoint(vec3 p, vec3 n) {
   p.y -= D.y * (0.58 - 0.035 * sin(uTime * 3.0 + quirk * 30.0));
 
   // Colour.
-  float t = C.y * (0.74 + 0.26 * C.y);
+  // Pale but plainly dyed for most of the way down. Only the last moment before a sheep turns is white.
+  float t = mix(0.62 * smoothstep(-0.03, 0.14, C.y) * step(0.001, C.y), 1.0, C.y * C.y);
   vec3 wool = mix(uDye[4], uDye[flock], t);
   wool *= 0.86 + 0.28 * fract(quirk * 7.31);
   wool += vec3(0.02, 0.012, 0.0) * (fract(quirk * 13.7) - 0.5);
-  float low = 1.0 - smoothstep(0.1, 0.75, p.y);
-  float shade = aPart.z * (1.0 - low * (0.25 + 0.55 * D.w));
+  // In a crowd light only reaches the backs, so every sheep keeps a dark edge of its own.
+  float low = 1.0 - smoothstep(mix(0.1, 0.5, D.w), mix(0.75, 1.02, D.w), p.y / size);
+  float shade = aPart.z * (1.0 - low * (0.25 + 0.5 * D.w)) * (1.0 + 0.1 * D.w);
   vWool = mix(vec3(${HIDE.join(',')}), wool, aPart.w) * shade;
   vMark.w *= t;
   vFlock = float(flock);
 
-  vec2 h = A.zw;
+  // Packed sheep settle every which way, or a flock looks like a ploughed field.
+  float mess = D.w * (1.0 - 0.6 * step_);
+  vec2 h = turn2(A.zw, (fract(quirk * 23.7) - 0.5) * 1.3 * mess);
+  A.xy += vec2(fract(quirk * 41.3) - 0.5, fract(quirk * 57.9) - 0.5) * 0.42 * mess;
   shNormal = normalize(vec3(n.x * h.x - n.z * h.y, n.y, n.x * h.y + n.z * h.x));
   return vec3(A.x + p.x * h.x - p.z * h.y, p.y, A.y + p.x * h.y + p.z * h.x);
 }
@@ -124,13 +129,15 @@ const DETAIL = [
   { body: 64, tuft: 14, head: [7, 5], ear: [4, 3], leg: 4 },
   { body: 34, tuft: 8, head: [5, 3], ear: [3, 2], leg: 3 },
   { body: 16, tuft: 0, head: [4, 3], ear: [0, 0], leg: 0 },
+  // A few pixels tall: no legs, and the plainest head.
+  { body: 24, tuft: 6, head: [4, 3], ear: [0, 0], leg: 0 },
 ] as const;
 
-export function sheepGeometry(level: 0 | 1 | 2 | 3): THREE.InstancedBufferGeometry {
+export function sheepGeometry(level: 0 | 1 | 2 | 3 | 4): THREE.InstancedBufferGeometry {
   const d = DETAIL[level], s = new Shape(4), slim = level === 3 ? 0.95 : 1;
   s.wool(
     {
-      cells: d.body, seed: 3, at: [-0.08, 0.64, 0], size: [0.67 * slim, 0.43 * slim, 0.46 * slim], rough: level === 0 ? 0.06 : 0.09,
+      cells: d.body, seed: 3, at: [-0.08, 0.64, 0], size: [0.62 * slim, 0.43 * slim, 0.46 * slim], rough: level === 0 ? 0.06 : 0.09,
       soft: 0.5, blend: 0.12, tilt: level === 2 ? 0.45 : 0.62, puff: level === 0 ? 0.13 : 0, seam: 0.2,
       // Fuller behind than in front, and flatter underneath.
       bend: ([x, y, z]) => { const w = 1 - 0.1 * x - 0.06 * x * x; return [x, y < 0 ? y * 0.9 : y * w, z * w]; },
@@ -169,7 +176,7 @@ export class FlockLayer implements Layer {
   readonly effects: Effects;
   readonly rams: Rams;
   /** Sheep drawn at each level last frame, near to far. */
-  readonly drawn = [0, 0, 0];
+  readonly drawn = [0, 0, 0, 0];
 
   private readonly data: Float32Array;
   private readonly tex: THREE.DataTexture;
@@ -179,6 +186,9 @@ export class FlockLayer implements Layer {
   private readonly blob: Lod;
   private readonly trash: { dispose(): void }[] = [];
 
+  /** Where each sheep is drawn, a breath behind where it is, so a jostled crowd sways instead of buzzing. */
+  private readonly fx: Float32Array;
+  private readonly fy: Float32Array;
   private readonly lx: Float32Array;
   private readonly ly: Float32Array;
   private readonly sx: Float32Array;
@@ -189,10 +199,13 @@ export class FlockLayer implements Layer {
   private readonly size: Float32Array;
   private time = 0;
   private budget = 0;
+  /** Ticks since the last drawn frame. */
+  private behind = 0;
 
   private readonly camera = { ready: false, m: new THREE.Matrix4(), persp: true, px: 1 };
   private near = 60;
   private mid = 18;
+  private far = 8;
 
   constructor(scene: THREE.Scene, sim: Sim, opts: ViewOptions, quality: Quality) {
     this.scene = scene;
@@ -204,11 +217,11 @@ export class FlockLayer implements Layer {
     this.trash.push(this.tex);
     this.uniforms = {
       uFlock: { value: this.tex },
-      uDye: { value: [...DYE, FLEECE].map((c) => new THREE.Vector3(...c)) },
+      uDye: { value: [...DYE, FLEECE].map((c, i) => new THREE.Vector3(...c).multiplyScalar(opts.patterns ? [0.8, 1.35, 1, 0.5, 1][i] : 1)) },
       uTime: { value: 0 },
     };
     const f = () => new Float32Array(n);
-    this.lx = f(); this.ly = f(); this.sx = f(); this.sy = f(); this.dye = f(); this.popAge = f().fill(9); this.popSize = f(); this.size = f();
+    this.fx = f(); this.fy = f(); this.lx = f(); this.ly = f(); this.sx = f(); this.sy = f(); this.dye = f(); this.popAge = f().fill(9); this.popSize = f(); this.size = f();
     const d = this.data;
     for (let i = 0; i < n; i++) {
       const o = i * 16, a = sim.quirk[i] * 40;
@@ -217,9 +230,9 @@ export class FlockLayer implements Layer {
       if (r) { const l = Math.hypot(r.x - sim.x[i], r.y - sim.y[i]) || 1; hx = (r.x - sim.x[i]) / l; hy = (r.y - sim.y[i]) / l; }
       d[o + 2] = hx; d[o + 3] = hy;
       d[o + 4] = sim.quirk[i] * 31;
-      this.lx[i] = sim.x[i]; this.ly[i] = sim.y[i];
+      this.fx[i] = this.lx[i] = sim.x[i]; this.fy[i] = this.ly[i] = sim.y[i];
       this.dye[i] = sim.dye[i];
-      this.size[i] = 0.93 + ((sim.quirk[i] * 17.3) % 1) * 0.17;
+      this.size[i] = 0.88 + ((sim.quirk[i] * 17.3) % 1) * 0.22;
     }
 
     const wool = this.woolMaterial(), bare = new THREE.MeshBasicMaterial();
@@ -227,7 +240,7 @@ export class FlockLayer implements Layer {
     depth.onBeforeCompile = (s) => this.inject(s, true);
     depth.customProgramCacheKey = () => 'sheep-depth';
     this.trash.push(wool, bare, depth);
-    for (const level of [0, 1, 2] as const) {
+    for (const level of [0, 1, 2, 4] as const) {
       const l = this.lod(sheepGeometry(level), wool, n);
       l.mesh.receiveShadow = true;
       this.lods.push(l);
@@ -324,12 +337,16 @@ export class FlockLayer implements Layer {
     c.ready = true;
     this.rams.pixels = c.px;
     this.rams.view.copy(c.m);
+    const right = cam.matrixWorld.elements;
+    this.rams.turn = Math.atan2(-right[2], right[0]);
+    this.rams.tilt = Math.max(0, Math.asin(Math.min(1, right[9])) - 0.85);
   }
 
   setQuality(q: Quality): void {
     // Screen height in pixels of one world unit at which a sheep earns its next level of detail.
     this.near = q === 'high' ? 34 : q === 'medium' ? 52 : 90;
     this.mid = q === 'high' ? 11 : q === 'medium' ? 17 : 30;
+    this.far = q === 'high' ? 5 : q === 'medium' ? 8 : 14;
     this.shadow.mesh.visible = q !== 'low';
     this.blob.mesh.visible = q === 'low';
     this.rams.setQuality(q);
@@ -337,6 +354,8 @@ export class FlockLayer implements Layer {
   }
 
   onTick(sim: Sim): void {
+    // Nobody has been watching for a while (a hidden tab, or a skip): do not save up puffs and waves for later.
+    if (++this.behind > ASLEEP) { this.rams.onTick(sim, true); return; }
     const calmDown = this.opts.reducedMotion;
     let turns = 0;
     for (const e of sim.events) if (e.type === 'turn' || e.type === 'join') turns++;
@@ -366,6 +385,8 @@ export class FlockLayer implements Layer {
   }
 
   update(alpha: number, dt: number): void {
+    if (this.behind > ASLEEP) this.wake();
+    this.behind = 0;
     this.time += dt;
     this.uniforms.uTime.value = this.time;
     this.rams.update(alpha, dt, this.time);
@@ -374,20 +395,38 @@ export class FlockLayer implements Layer {
     this.effects.update(dt);
   }
 
+  /** Carry on from how things stand now, instead of sliding there from where they were last seen. */
+  private wake(): void {
+    const { sim, data: d } = this;
+    this.effects.clear();
+    for (let i = 0; i < sim.n; i++) {
+      const o = i * 16, v = Math.hypot(sim.vx[i], sim.vy[i]);
+      this.fx[i] = this.lx[i] = sim.x[i]; this.fy[i] = this.ly[i] = sim.y[i];
+      this.sx[i] = sim.vx[i]; this.sy[i] = sim.vy[i];
+      if (v > 0.7) { d[o + 2] = sim.vx[i] / v; d[o + 3] = sim.vy[i] / v; }
+      this.dye[i] = sim.colour[i] === LOOSE ? 0 : sim.dye[i];
+      this.popAge[i] = 9;
+      d[o + 13] = sim.swimming[i];
+    }
+  }
+
   /** The only per-sheep work done outside the graphics card. */
   private write(alpha: number, dt: number): void {
-    const { sim, data: d, lx, ly, sx, sy, dye, popAge, popSize, size, lods, camera, shadow, time } = this;
+    const { sim, data: d, fx, fy, lx, ly, sx, sy, dye, popAge, popSize, size, lods, camera, shadow, time } = this;
     const { x, y, px, py, wx, wy, jam, press, colour, calm, quirk, swimming, friends } = sim;
     const e = camera.m.elements, m0 = e[0], m1 = e[1], m3 = e[3], m8 = e[8], m9 = e[9], m11 = e[11], m12 = e[12], m13 = e[13], m15 = e[15];
-    const ready = camera.ready, scale = camera.px, near = this.near, mid = this.mid;
-    const ids0 = lods[0].ids, ids1 = lods[1].ids, ids2 = lods[2].ids, idsS = shadow.ids;
-    let n0 = 0, n1 = 0, n2 = 0, nS = 0;
+    const ready = camera.ready, scale = camera.px, near = this.near, mid = this.mid, tiny = this.far;
+    const ids0 = lods[0].ids, ids1 = lods[1].ids, ids2 = lods[2].ids, ids3 = lods[3].ids, idsS = shadow.ids;
+    let n0 = 0, n1 = 0, n2 = 0, n3 = 0, nS = 0;
     const live = dt > 1e-5, inv = live ? 1 / dt : 0;
-    const kv = live ? 1 - Math.exp(-dt * 7) : 0, ks = 1 - Math.exp(-dt * 5), kq = 1 - Math.exp(-dt * 10), kd = 1 - Math.exp(-dt * 6);
+    const kv = live ? 1 - Math.exp(-dt * 7) : 0, kf = 1 - Math.exp(-dt * 18), ks = 1 - Math.exp(-dt * 5), kq = 1 - Math.exp(-dt * 10), kd = 1 - Math.exp(-dt * 6);
     const spots = this.rams.places, ns = spots.length;
     for (let i = 0, n = sim.n; i < n; i++) {
       const o = i * 16;
       let ix = px[i] + (x[i] - px[i]) * alpha, iy = py[i] + (y[i] - py[i]) * alpha;
+      const gx = ix - fx[i], gy = iy - fy[i];
+      if (gx * gx + gy * gy < 9) { ix = fx[i] + gx * kf; iy = fy[i] + gy * kf; }
+      fx[i] = ix; fy[i] = iy;
       // Sheep stand a little further back from a ram than they really are, so its ring can be seen.
       for (let k = 0; k < ns; k += 2) {
         const ex = ix - spots[k], ey = iy - spots[k + 1], dd = ex * ex + ey * ey;
@@ -465,13 +504,13 @@ export class FlockLayer implements Layer {
         if (cx > edge || cx < -edge || cy > edge || cy < -edge) continue;
         big = scale / w;
       }
-      if (big > near) ids0[n0++] = i; else if (big > mid) ids1[n1++] = i; else ids2[n2++] = i;
+      if (big > near) ids0[n0++] = i; else if (big > mid) ids1[n1++] = i; else if (big > tiny) ids2[n2++] = i; else ids3[n3++] = i;
       idsS[nS++] = i;
     }
-    this.show(lods[0], n0); this.show(lods[1], n1); this.show(lods[2], n2);
+    this.show(lods[0], n0); this.show(lods[1], n1); this.show(lods[2], n2); this.show(lods[3], n3);
     if (this.shadow.mesh.visible) this.show(this.shadow, nS);
     if (this.blob.mesh.visible) { this.blob.ids.set(idsS.subarray(0, nS)); this.show(this.blob, nS); }
-    this.drawn[0] = n0; this.drawn[1] = n1; this.drawn[2] = n2;
+    this.drawn[0] = n0; this.drawn[1] = n1; this.drawn[2] = n2; this.drawn[3] = n3;
   }
 
   private show(l: Lod, n: number): void {
@@ -490,6 +529,8 @@ export class FlockLayer implements Layer {
     this.effects.dispose();
   }
 }
+/** More ticks than this without a picture and it is not worth catching up smoothly. */
+const ASLEEP = 12;
 const DUST: [number, number, number] = [0.42, 0.36, 0.2];
 const SPRAY: [number, number, number] = [0.75, 0.88, 0.92];
 

@@ -57,6 +57,13 @@ describe('controls', () => {
     expect(deadzone(0.1, 0.1)).toEqual([0, 0]);
     expect(Math.hypot(...deadzone(0.7, 0.7))).toBeCloseTo(1);
   });
+  it('turns the stick with the field on a tall screen', () => {
+    const i = new Input();
+    i.active = true;
+    i.turned = () => true;
+    i.key({ code: 'KeyW', repeat: false, preventDefault() {} }, true);
+    expect(i.take('keys1')).toMatchObject({ x: 127, y: 0 });
+  });
   it('walks to the pointer and stops there', () => {
     const i = new Input();
     i.toWorld = (x, y) => ({ x, y });
@@ -157,7 +164,8 @@ describe('setting up a match', () => {
 it('mends broken settings', () => {
   const s = cleanSettings({ master: 7, music: 0.3, quality: 'ultra', colour: 9, name: 5 });
   expect(s.master).toBe(0.8); expect(s.music).toBe(0.3); expect(s.colour).toBe(0); expect(s.name).toBe('');
-  expect(['low', 'medium', 'high']).toContain(s.quality);
+  expect(s.quality).toBe('auto');
+  expect(cleanSettings({ quality: 'low' }).quality).toBe('low');
   expect(cleanSettings(null).effects).toBe(0.9);
 });
 it('writes numbers and clocks the way people do', () => {

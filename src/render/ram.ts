@@ -322,6 +322,12 @@ export class Rams {
   readonly view = new THREE.Matrix4();
   /** Where each ram is drawn this frame: x, y, x, y... */
   readonly places: number[] = [];
+  /** Rams grow a little when the whole field is small on screen. */
+  private big = 1;
+  /** Which way the camera faces, so flags are seen from the front. */
+  turn = 0;
+  /** How far flags lean back to face a camera that looks steeply down. */
+  tilt = 0;
 
   constructor(scene: THREE.Scene, sim: Sim, opts: ViewOptions, effects: Effects) {
     this.scene = scene; this.sim = sim; this.effects = effects; this.calm = !!opts.reducedMotion;
@@ -340,7 +346,7 @@ export class Rams {
       const over = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 };
       const solid = new THREE.ShaderMaterial({ ...over, uniforms: dials, vertexShader, fragmentShader: RING });
       // Drawn again faintly through whatever stands in front, so a ring is never lost in a crowd.
-      const faint = new THREE.ShaderMaterial({ ...over, uniforms: { ...dials, uSolid: { value: 0 }, uFade: { value: mine ? 0.75 : 0.5 } }, vertexShader: lifted, fragmentShader: RING });
+      const faint = new THREE.ShaderMaterial({ ...over, uniforms: { ...dials, uSolid: { value: 0 }, uFade: { value: mine ? 0.9 : 0.7 } }, vertexShader: lifted, fragmentShader: RING });
       const dark = new THREE.ShaderMaterial({
         ...over, vertexShader,
         fragmentShader: 'varying vec2 vAt; void main() { gl_FragColor = vec4(0.02, 0.04, 0.01, 0.6 * (1.0 - smoothstep(0.5, 1.7, length(vAt * vec2(0.9, 1.35))))); }',
@@ -364,13 +370,15 @@ export class Rams {
 
   setQuality(q: Quality): void { for (const a of this.all) a.blob.visible = q === 'low'; }
 
-  onTick(sim: Sim): void {
+  /** `unseen`: nobody is watching, so only what lasts matters. */
+  onTick(sim: Sim, unseen = false): void {
     sim.rams.forEach((r, i) => {
       this.last[i][0] = this.now[i][0]; this.last[i][1] = this.now[i][1];
       this.now[i][0] = r.x; this.now[i][1] = r.y;
     });
     for (const e of sim.events) {
       if (e.type === 'bell') {
+        if (unseen) continue;
         const a = this.all[e.ram];
         a.rung = 0;
         a.dsz += 11; a.dsx += 5;
@@ -432,6 +440,7 @@ export class Rams {
 
       const m = a.model;
       m.root.position.set(x, 0, y);
+      m.root.scale.setScalar(this.big);
       m.root.rotation.y = -Math.atan2(a.hy, a.hx);
       m.pose(a.step, a.gait, a.look, a.nod, a.sx, a.sz, Math.sin(time * 1.9 + i));
       m.shine = Math.min(1, ring * (0.75 + 0.25 * Math.sin(a.rung * 40)) + (r.run > 0 ? 0.25 : 0) + Math.exp(-a.ready * 4) * 0.8);
@@ -439,10 +448,11 @@ export class Rams {
       // On small screens flags and rings are drawn a bit larger, so nobody loses their ram.
       const e = this.view.elements, w = e[3] * x + e[11] * y + e[15], px = this.pixels && w > 0 ? this.pixels / w : 20;
       const loud = Math.max(1, Math.min(1.75, 15 / px));
+      if (!i) this.big = Math.min(1.3, Math.sqrt(loud));
       a.out += ((a.gone ? 1 : 0) - a.out) * k(2);
-      a.flag.root.position.set(x - a.hx * 0.45, 2.15 + Math.abs(Math.sin(a.step)) * 0.12 * a.gait, y - a.hy * 0.45);
+      a.flag.root.position.set(x - a.hx * 0.45, 2.15 * this.big + Math.abs(Math.sin(a.step)) * 0.12 * a.gait, y - a.hy * 0.45);
       a.flag.root.scale.setScalar(loud * (1 - 0.2 * a.out));
-      a.flag.root.rotation.set(0, Math.sin(time * 0.5 + i) * 0.13, -0.05 - a.vx * 0.012);
+      a.flag.root.rotation.set(-this.tilt, this.turn + Math.sin(time * 0.5 + i) * 0.13, -0.05 - (a.vx * Math.cos(this.turn) - a.vy * Math.sin(this.turn)) * 0.012, 'YXZ');
       a.flag.update(time + i * 3, Math.min(1, 0.25 + speed / 11), a.out * 0.6);
 
       const whole = sim.p.bellSeconds + sim.p.bellCooldown, fill = r.cool <= 0 ? 1 : 1 - r.cool / whole;
@@ -454,7 +464,7 @@ export class Rams {
       u.uFade.value = 1 - 0.6 * a.out;
       u.uLoud.value = Math.sqrt(loud);
       const grow = Math.min(1.35, Math.sqrt(loud)) * (1 + (this.calm ? 0 : 0.12 * ring * Math.sin(a.rung * 14) + 0.1 * Math.exp(-a.ready * 5)));
-      for (const q of [a.ring, a.ghost]) { q.position.x = x; q.position.z = y; q.scale.set(grow, 1, grow); }
+      for (const q of [a.ring, a.ghost]) { q.position.x = x; q.position.z = y; q.rotation.y = this.turn; q.scale.set(grow, 1, grow); }
       a.blob.position.x = x; a.blob.position.z = y; a.blob.rotation.y = m.root.rotation.y;
     });
   }

@@ -4,7 +4,8 @@ export interface Settings {
   master: number;
   music: number;
   effects: number;
-  quality: Quality;
+  /** 'auto' watches how fast frames come and picks for you. */
+  quality: Quality | 'auto';
   patterns: boolean;
   reducedMotion: boolean;
   /** The ram you picked last. */
@@ -27,8 +28,8 @@ export const store = {
 };
 
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** Fewer sheep and shadows to begin with on phones. */
-const guess = (): Quality => {
+/** Where automatic quality starts: fewer shadows to begin with on phones. */
+export const guessQuality = (): Quality => {
   if (typeof navigator === 'undefined') return 'medium';
   const small = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   return small ? 'low' : (navigator.hardwareConcurrency ?? 4) >= 8 ? 'high' : 'medium';
@@ -39,7 +40,7 @@ export function cleanSettings(v: unknown): Settings {
   const vol = (n: unknown, d: number) => (typeof n === 'number' && n >= 0 && n <= 1 ? n : d);
   return {
     master: vol(s.master, 0.8), music: vol(s.music, 0.6), effects: vol(s.effects, 0.9),
-    quality: s.quality === 'low' || s.quality === 'medium' || s.quality === 'high' ? s.quality : guess(),
+    quality: s.quality === 'low' || s.quality === 'medium' || s.quality === 'high' ? s.quality : 'auto',
     patterns: s.patterns === true,
     reducedMotion: typeof s.reducedMotion === 'boolean' ? s.reducedMotion : calm(),
     colour: s.colour === 1 || s.colour === 2 || s.colour === 3 ? s.colour : 0,

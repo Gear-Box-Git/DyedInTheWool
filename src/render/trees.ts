@@ -73,7 +73,17 @@ function standing(rng: Rng, kind: number, few: boolean): THREE.BufferGeometry {
   return canopy(rng, blobs, 1, t, high, high + 2.4);
 }
 /** A crown for the inside of a wood: low, round, no trunk to see. */
-function crown(rng: Rng, few: boolean): THREE.BufferGeometry {
+function crown(rng: Rng, few: boolean, kind: number): THREE.BufferGeometry {
+  if (kind === 1) {
+    // An old spreading tree: a few great lumps at different heights.
+    const big: Blob[] = [], m = few ? 4 : 5;
+    for (let i = 0; i < m; i++) {
+      const a = (i / m) * 6.283 + rng.range(-0.4, 0.4), r = rng.range(0.62, 0.98);
+      big.push({ p: [Math.cos(a) * 0.8, 0.95 + rng.range(-0.2, 0.5), Math.sin(a) * 0.8], r: [r, r * 0.95, r] });
+    }
+    big.push({ p: [rng.range(-0.3, 0.3), 1.65, rng.range(-0.3, 0.3)], r: [0.92, 0.88, 0.92] });
+    return canopy(rng, big, 1, null, 0.1, 2.3);
+  }
   const blobs: Blob[] = [], n = few ? 3 : 6;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 6.283 + rng.range(-0.35, 0.35), r = rng.range(0.6, 0.78) * (few ? 1.25 : 1);
@@ -117,21 +127,28 @@ export function makeTrees(land: Land, rng: Rng, q: Quality, live: Live, far: [nu
   } else if (!near.length) shapes.forEach((g) => g.dispose());
 
   if (map.woods?.length) {
-    const wood: Spot[] = [], gap = few ? 2.6 : 2.05;
+    // Set out largest first with room to spare, then fill in with smaller ones. What is left over stays dark.
+    const wood: Spot[] = [], scale = few ? 1.15 : 1;
     const xs = map.woods.flat().map((p) => p[0]), ys = map.woods.flat().map((p) => p[1]);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    let row = 0;
-    for (let y = y0; y < y1; y += gap * 0.87, row++)
-      for (let x = x0 + (row % 2) * gap * 0.5; x < x1; x += gap) {
-        const px = x + rng.range(-0.4, 0.4), py = y + rng.range(-0.35, 0.35), d = -land.wood(px, py);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), area = (x1 - x0) * (y1 - y0);
+    // Clearings: a handful of places the crowns keep away from.
+    const holes: number[][] = [];
+    for (let i = 0; i < 200 && holes.length < area / 210; i++) {
+      const x = rng.range(x0, x1), y = rng.range(y0, y1);
+      if (land.wood(x, y) < -3.6 && holes.every((h) => Math.hypot(h[0] - x, (h[1] - y) * 1.6) > 9)) holes.push([x, y, rng.range(1.6, 2.9), rng.range(0.55, 0.9)]);
+    }
+    for (const [size, tries] of [[2.2, 3], [1.5, 4], [0.95, 7]] as const)
+      for (let i = 0, n = (area / (size * size)) * tries; i < n; i++) {
+        const x = rng.range(x0, x1), y = rng.range(y0, y1), d = -land.wood(x, y), s = size * scale * rng.range(0.88, 1.14);
         // Keep the leaves inside the edge the sheep feel, with more room on the far side where a tall crown would hide them.
-        if (d < 0.62 || land.wood(px, py - 1.35) > -0.1) continue;
-        const depth = smooth(0.6, 5, d);
-        wood.push({ x: px, y: -0.25 + depth * 0.25, z: py, s: (0.84 + 0.62 * depth) * rng.range(0.86, 1.18), k: 0.72 + 0.34 * rng.next() });
+        if (d < s * 1.05 - 0.35 || land.wood(x, y - s * 1.35) > -0.1) continue;
+        if (holes.some((h) => Math.hypot(x - h[0], (y - h[1]) / h[3]) < h[2] + s * 1.15)) continue;
+        if (wood.some((o) => Math.hypot(o.x - x, o.z - y) < (o.s + s) * 1.02)) continue;
+        wood.push({ x, y: -0.3 * s, z: y, s, k: rng.range(0.66, 1.08) });
       }
     // Thin or tiny woods still get at least a bush.
     if (!wood.length) for (const p of map.woods) wood.push({ x: p.reduce((a, b) => a + b[0], 0) / p.length, y: -0.2, z: p.reduce((a, b) => a + b[1], 0) / p.length, s: 0.7, k: 1 });
-    out.push(...plant([0, 1, 2].slice(0, few ? 1 : 3).map(() => crown(rng, few)), wood, rng, mat, true));
+    out.push(...plant([0, 1, 2].slice(0, few ? 2 : 3).map((k) => crown(rng, few, k)), wood, rng, mat, true));
   }
   return out;
 }
