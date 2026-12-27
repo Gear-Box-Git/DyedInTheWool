@@ -146,7 +146,8 @@ describe('setting up a match', () => {
 it('mends broken settings', () => {
   const s = cleanSettings({ master: 7, music: 0.3, quality: 'ultra', colour: 9, name: 5 });
   expect(s.master).toBe(0.8); expect(s.music).toBe(0.3); expect(s.colour).toBe(0); expect(s.name).toBe('');
-  expect(['low', 'medium', 'high']).toContain(s.quality);
+  expect(s.quality).toBe('auto');
+  expect(cleanSettings({ quality: 'low' }).quality).toBe('low');
   expect(cleanSettings(null).effects).toBe(0.9);
 });
 it('writes numbers and clocks the way people do', () => {

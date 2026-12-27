@@ -115,7 +115,7 @@ const LAND = /* glsl */ `
     col = mix( col, water, under );
     float crest = smoothstep( .07, .0, abs( w1.g * .55 + w2.r * .45 - .52 ) ) * under * smoothstep( .5, 3., depth );
     crest *= smoothstep( .45, .75, w2.b );
-    col = mix( col, vec3( .5, .76, .8 ), crest * .12 );
+    col = mix( col, vec3( .5, .76, .8 ), crest * .06 );
     gGlow += uSunColour * crest * smoothstep( .62, .8, w2.b ) * .025;
   #else
     col = grass( p, f, n1, n3 );
@@ -147,7 +147,7 @@ const LAND = /* glsl */ `
           float edge = depth - .3 + ( w2.g - .5 ) * .35;
           col = mix( col, vec3( .8, .9, .88 ), smoothstep( .13, .0, edge ) * .5 );
           float streak = smoothstep( .1, .0, abs( w1.g * .6 + w2.r * .4 - .52 ) );
-          col = mix( col, vec3( .55, .78, .82 ), streak * smoothstep( .4, .7, w2.b ) * .16 );
+          col = mix( col, vec3( .55, .78, .82 ), streak * smoothstep( .4, .7, w2.b ) * .08 );
           gGlow += uSunColour * streak * smoothstep( .62, .8, w2.b ) * .035;
           // The far bank throws a little shade on the water.
           col *= mix( .72, 1., smoothstep( .25, .8, depth ) );

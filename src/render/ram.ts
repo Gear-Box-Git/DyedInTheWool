@@ -326,6 +326,8 @@ export class Rams {
   private big = 1;
   /** Which way the camera faces, so flags are seen from the front. */
   turn = 0;
+  /** How far flags lean back to face a camera that looks steeply down. */
+  tilt = 0;
 
   constructor(scene: THREE.Scene, sim: Sim, opts: ViewOptions, effects: Effects) {
     this.scene = scene; this.sim = sim; this.effects = effects; this.calm = !!opts.reducedMotion;
@@ -450,7 +452,7 @@ export class Rams {
       a.out += ((a.gone ? 1 : 0) - a.out) * k(2);
       a.flag.root.position.set(x - a.hx * 0.45, 2.15 * this.big + Math.abs(Math.sin(a.step)) * 0.12 * a.gait, y - a.hy * 0.45);
       a.flag.root.scale.setScalar(loud * (1 - 0.2 * a.out));
-      a.flag.root.rotation.set(0, this.turn + Math.sin(time * 0.5 + i) * 0.13, -0.05 - (a.vx * Math.cos(this.turn) - a.vy * Math.sin(this.turn)) * 0.012);
+      a.flag.root.rotation.set(-this.tilt, this.turn + Math.sin(time * 0.5 + i) * 0.13, -0.05 - (a.vx * Math.cos(this.turn) - a.vy * Math.sin(this.turn)) * 0.012, 'YXZ');
       a.flag.update(time + i * 3, Math.min(1, 0.25 + speed / 11), a.out * 0.6);
 
       const whole = sim.p.bellSeconds + sim.p.bellCooldown, fill = r.cool <= 0 ? 1 : 1 - r.cool / whole;

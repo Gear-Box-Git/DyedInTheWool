@@ -184,6 +184,9 @@ export class FlockLayer implements Layer {
   private readonly blob: Lod;
   private readonly trash: { dispose(): void }[] = [];
 
+  /** Where each sheep is drawn, a breath behind where it is, so a jostled crowd sways instead of buzzing. */
+  private readonly fx: Float32Array;
+  private readonly fy: Float32Array;
   private readonly lx: Float32Array;
   private readonly ly: Float32Array;
   private readonly sx: Float32Array;
@@ -215,7 +218,7 @@ export class FlockLayer implements Layer {
       uTime: { value: 0 },
     };
     const f = () => new Float32Array(n);
-    this.lx = f(); this.ly = f(); this.sx = f(); this.sy = f(); this.dye = f(); this.popAge = f().fill(9); this.popSize = f(); this.size = f();
+    this.fx = f(); this.fy = f(); this.lx = f(); this.ly = f(); this.sx = f(); this.sy = f(); this.dye = f(); this.popAge = f().fill(9); this.popSize = f(); this.size = f();
     const d = this.data;
     for (let i = 0; i < n; i++) {
       const o = i * 16, a = sim.quirk[i] * 40;
@@ -224,7 +227,7 @@ export class FlockLayer implements Layer {
       if (r) { const l = Math.hypot(r.x - sim.x[i], r.y - sim.y[i]) || 1; hx = (r.x - sim.x[i]) / l; hy = (r.y - sim.y[i]) / l; }
       d[o + 2] = hx; d[o + 3] = hy;
       d[o + 4] = sim.quirk[i] * 31;
-      this.lx[i] = sim.x[i]; this.ly[i] = sim.y[i];
+      this.fx[i] = this.lx[i] = sim.x[i]; this.fy[i] = this.ly[i] = sim.y[i];
       this.dye[i] = sim.dye[i];
       this.size[i] = 0.88 + ((sim.quirk[i] * 17.3) % 1) * 0.22;
     }
@@ -333,6 +336,7 @@ export class FlockLayer implements Layer {
     this.rams.view.copy(c.m);
     const right = cam.matrixWorld.elements;
     this.rams.turn = Math.atan2(-right[2], right[0]);
+    this.rams.tilt = Math.max(0, Math.asin(Math.min(1, right[9])) - 0.85);
   }
 
   setQuality(q: Quality): void {
@@ -393,7 +397,7 @@ export class FlockLayer implements Layer {
     this.effects.clear();
     for (let i = 0; i < sim.n; i++) {
       const o = i * 16, v = Math.hypot(sim.vx[i], sim.vy[i]);
-      this.lx[i] = sim.x[i]; this.ly[i] = sim.y[i];
+      this.fx[i] = this.lx[i] = sim.x[i]; this.fy[i] = this.ly[i] = sim.y[i];
       this.sx[i] = sim.vx[i]; this.sy[i] = sim.vy[i];
       if (v > 0.7) { d[o + 2] = sim.vx[i] / v; d[o + 3] = sim.vy[i] / v; }
       this.dye[i] = sim.colour[i] === LOOSE ? 0 : sim.dye[i];
@@ -404,18 +408,21 @@ export class FlockLayer implements Layer {
 
   /** The only per-sheep work done outside the graphics card. */
   private write(alpha: number, dt: number): void {
-    const { sim, data: d, lx, ly, sx, sy, dye, popAge, popSize, size, lods, camera, shadow, time } = this;
+    const { sim, data: d, fx, fy, lx, ly, sx, sy, dye, popAge, popSize, size, lods, camera, shadow, time } = this;
     const { x, y, px, py, wx, wy, jam, press, colour, calm, quirk, swimming, friends } = sim;
     const e = camera.m.elements, m0 = e[0], m1 = e[1], m3 = e[3], m8 = e[8], m9 = e[9], m11 = e[11], m12 = e[12], m13 = e[13], m15 = e[15];
     const ready = camera.ready, scale = camera.px, near = this.near, mid = this.mid;
     const ids0 = lods[0].ids, ids1 = lods[1].ids, ids2 = lods[2].ids, idsS = shadow.ids;
     let n0 = 0, n1 = 0, n2 = 0, nS = 0;
     const live = dt > 1e-5, inv = live ? 1 / dt : 0;
-    const kv = live ? 1 - Math.exp(-dt * 7) : 0, ks = 1 - Math.exp(-dt * 5), kq = 1 - Math.exp(-dt * 10), kd = 1 - Math.exp(-dt * 6);
+    const kv = live ? 1 - Math.exp(-dt * 7) : 0, kf = 1 - Math.exp(-dt * 18), ks = 1 - Math.exp(-dt * 5), kq = 1 - Math.exp(-dt * 10), kd = 1 - Math.exp(-dt * 6);
     const spots = this.rams.places, ns = spots.length;
     for (let i = 0, n = sim.n; i < n; i++) {
       const o = i * 16;
       let ix = px[i] + (x[i] - px[i]) * alpha, iy = py[i] + (y[i] - py[i]) * alpha;
+      const gx = ix - fx[i], gy = iy - fy[i];
+      if (gx * gx + gy * gy < 9) { ix = fx[i] + gx * kf; iy = fy[i] + gy * kf; }
+      fx[i] = ix; fy[i] = iy;
       // Sheep stand a little further back from a ram than they really are, so its ring can be seen.
       for (let k = 0; k < ns; k += 2) {
         const ex = ix - spots[k], ey = iy - spots[k + 1], dd = ex * ex + ey * ey;

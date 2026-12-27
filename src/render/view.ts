@@ -8,9 +8,9 @@ import { LightRig } from './light.ts';
 import { makeWorldLayer, SHADOW_REACH } from './world.ts';
 
 const LEVELS: Record<Quality, { ratio: number; pixels: number; shadow: number; soft: number }> = {
-  low: { ratio: 1, pixels: 1.1e6, shadow: 1024, soft: 1 },
-  medium: { ratio: 1.5, pixels: 2.8e6, shadow: 2048, soft: 1.4 },
-  high: { ratio: 2, pixels: 5.5e6, shadow: 4096, soft: 1.8 },
+  low: { ratio: 1.5, pixels: 1.0e6, shadow: 1024, soft: 1 },
+  medium: { ratio: 2, pixels: 2.8e6, shadow: 2048, soft: 1.4 },
+  high: { ratio: 2.5, pixels: 5.5e6, shadow: 4096, soft: 1.8 },
 };
 // Colours pass straight through, so dyes stay as strong as they were mixed; only the very brightest tones roll off.
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(

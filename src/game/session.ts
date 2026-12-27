@@ -1,4 +1,4 @@
-import { FLOCKS, type GameView, type MatchConfig, type RamInput, type Sim, type SoundBoard } from '../contracts.ts';
+import { FLOCKS, type GameView, type MatchConfig, type Quality, type RamInput, type Sim, type SoundBoard } from '../contracts.ts';
 import { droveGoalText, droveMood, droveStars, judgeDrove, type DroveLevel, type DroveVerdict } from '../drove/levels.ts';
 import { MAPS } from '../maps.ts';
 import { createSoundBoard } from '../audio/board.ts';
@@ -6,7 +6,8 @@ import { createGameView } from '../render/view.ts';
 import { cap, h } from '../ui/dom.ts';
 import { Hud } from '../ui/hud.ts';
 import { findMoments, weave, type BlanketData } from '../ui/knit.ts';
-import type { Settings } from '../ui/settings.ts';
+import { guessQuality, store, type Settings } from '../ui/settings.ts';
+import { AutoQuality } from './autoquality.ts';
 import { createBot } from './bots.ts';
 import { Input, type Device } from './input.ts';
 import { MatchRunner, STILL, type InputSource } from './runner.ts';
@@ -63,6 +64,8 @@ interface Match {
 
 const COUNT_IN = 2.6;
 const LAST_BEAT = 2.6;
+/** What automatic quality settled on last time. */
+const AUTO_KEY = 'ditw.autoquality';
 
 /** What to say about how a match went. */
 export function resultTitle(sim: Sim): string {
@@ -83,6 +86,7 @@ export class Stage {
   /** Nothing is drawn while a full page covers the field. */
   covered = false;
   private settings: Settings;
+  private auto: AutoQuality;
   private readonly canvas = h('canvas', { class: 'field', 'aria-hidden': 'true' });
   private match: Match | null = null;
   private back: MatchRunner | null = null;
@@ -95,8 +99,10 @@ export class Stage {
   constructor(root: HTMLElement, settings: Settings) {
     this.root = root;
     this.settings = settings;
+    const was = store.get<{ now?: Quality; top?: Quality } | null>(AUTO_KEY, null), known = (q: unknown): q is Quality => q === 'low' || q === 'medium' || q === 'high';
+    this.auto = new AutoQuality(known(was?.now) ? was.now : guessQuality(), known(was?.top) ? was.top : 'high');
     root.append(this.canvas);
-    this.view = createGameView(this.canvas, settings.quality);
+    this.view = createGameView(this.canvas, this.quality);
     this.sound = createSoundBoard();
     this.input.attach(root);
     this.ro = new ResizeObserver(() => this.resize());
@@ -112,17 +118,24 @@ export class Stage {
   get playing(): boolean { return this.match !== null; }
   get paused(): boolean { return this.match?.runner.paused ?? false; }
 
+  private get quality(): Quality { return this.settings.quality === 'auto' ? this.auto.now : this.settings.quality; }
+  private setAuto(q: Quality | null): void {
+    if (!q || this.settings.quality !== 'auto') return;
+    this.view.setQuality(q);
+    store.set(AUTO_KEY, { now: q, top: this.auto.best });
+  }
+
   private resize(): void {
     const w = Math.max(1, this.root.clientWidth), hh = Math.max(1, this.root.clientHeight);
-    const top = { low: 1, medium: 1.5, high: 2 }[this.settings.quality];
-    this.view.resize(w, hh, Math.min(devicePixelRatio || 1, top));
+    const card = this.match?.hud.el.querySelector('.card')?.getBoundingClientRect();
+    this.view.resize(w, hh, devicePixelRatio || 1, card ? card.bottom - this.root.getBoundingClientRect().top + 4 : 0);
   }
 
   applySettings(s: Settings): void {
-    const q = s.quality !== this.settings.quality;
+    const was = this.quality;
     this.settings = s;
     this.sound.setVolumes({ master: s.master, music: s.music, effects: s.effects });
-    if (q) { this.view.setQuality(s.quality); this.resize(); }
+    if (this.quality !== was) { this.view.setQuality(this.quality); this.auto.settle(); }
   }
 
   /** Computer rams playing to themselves behind the menus. */
@@ -137,7 +150,10 @@ export class Stage {
     };
     this.back = new MatchRunner(config, { take: () => config.seats.map(() => STILL) }, createBot);
     this.back.onTick = (s) => this.view.onTick(s);
+    this.setAuto(this.auto.raise());
     this.view.setMatch(this.back.sim, this.viewOpts('menu', []));
+    this.auto.settle();
+    this.resize();
     this.sound.music('menu');
   }
   private viewOpts(camera: 'menu' | 'match', mine: number[]) {
@@ -161,6 +177,8 @@ export class Stage {
     input.toWorld = (x, y) => this.view.toWorld(x, y);
     input.turned = () => this.view.turned;
     input.onPause = () => opts.onPause?.();
+    this.setAuto(this.auto.raise());
+    this.auto.settle();
     this.view.setMatch(runner.sim, { ...this.viewOpts('match', mine), ...(opts.level ? { mood: droveMood(opts.level) } : {}) });
     const hud = new Hud({ sim: runner.sim, config, mine, input, onPause: () => opts.onPause?.(), ...(opts.level ? { goal: droveGoalText(opts.level) } : {}) });
     hud.el.classList.toggle('patterns', this.settings.patterns);
@@ -254,6 +272,7 @@ export class Stage {
   private frame = (now: number): void => {
     this.raf = requestAnimationFrame(this.frame);
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    if (this.settings.quality === 'auto' && this.sim && !this.covered && !this.paused) this.setAuto(this.auto.frame(now - this.last));
     this.last = now;
     this.input.poll();
     this.step(dt, true);
