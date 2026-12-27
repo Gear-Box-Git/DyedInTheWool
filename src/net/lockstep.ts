@@ -486,7 +486,7 @@ export class Lockstep implements InputSource {
       else if (g.stuck < 0) g.stuck = now;
       const patience = g.restoring && now - g.heard < DROP_MS ? RESYNC_MS : DROP_MS;
       // The last test is for a guest who keeps talking but never listens.
-      if ((missing && now - g.stuck > patience) || (over && now - g.heard > DROP_MS) || t - g.need > RING / 2) {
+      if ((missing && now - g.stuck > patience) || (!over && t - g.need > RING / 2)) {
         this.drop(seat);
         this.onDrop(seat);
       }
