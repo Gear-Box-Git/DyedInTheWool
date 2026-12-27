@@ -113,8 +113,13 @@ export class Sim {
   readonly flow: (FlowField | null)[] = [null, null, null, null];
   private readonly ramsOf: number[][] = [[], [], [], []];
   readonly dens: Float32Array[] = [];
+  /** Sheep of each colour within a few steps of each cell: how deep a flock stands there. */
+  readonly depth: Float32Array[] = [];
   private readonly cost: Float32Array;
   private readonly tmp: Float32Array;
+  private readonly col: Float32Array;
+  /** Sheep close enough to an edge to need checking against it this tick. */
+  private readonly nearEdge: Int32Array;
 
   private readonly cw: number;
   private readonly ch: number;
@@ -159,7 +164,9 @@ export class Sim {
     const g = this.terrain.gw * this.terrain.gh;
     this.cost = new Float32Array(g);
     this.tmp = new Float32Array(g);
-    for (let c = 0; c < COLOURS; c++) this.dens.push(new Float32Array(g));
+    this.col = new Float32Array(this.terrain.gw);
+    this.nearEdge = new Int32Array(n);
+    for (let c = 0; c < COLOURS; c++) { this.dens.push(new Float32Array(g)); this.depth.push(new Float32Array(g)); }
     for (const c of this.colours) this.flow[c] = new FlowField(this.terrain);
 
     this.cw = Math.ceil(map.w / CELL) + 1;
@@ -266,9 +273,9 @@ export class Sim {
         r.cool = p.bellSeconds + p.bellCooldown;
         this.events.push({ type: 'bell', x: r.x, y: r.y, colour: r.colour, ram: i });
       }
-      const a = Math.min(1, p.ramAccel * DT);
-      r.vx += (ix * p.ramSpeed - r.vx) * a;
-      r.vy += (iy * p.ramSpeed - r.vy) * a;
+      const a = Math.min(1, p.ramAccel * DT), top = r.run > 0 ? p.ramSpeed * p.bellRam : p.ramSpeed;
+      r.vx += (ix * top - r.vx) * a;
+      r.vy += (iy * top - r.vy) * a;
       r.x += r.vx * DT;
       r.y += r.vy * DT;
       for (let k = 0; k < 2; k++) {
@@ -310,16 +317,45 @@ export class Sim {
           d[k] = tmp[k] * 0.28 + (tmp[k - l] + tmp[k + r] + tmp[k - u] + tmp[k + b]) * 0.12
             + (tmp[k - l - u] + tmp[k + r - u] + tmp[k - l + b] + tmp[k + r + b]) * 0.06;
         }
+      this.box(d, this.depth[c]);
+    }
+  }
+
+  /** Sum over a square of DEPTH_R cells each way, as two running sums. */
+  private box(from: Float32Array, to: Float32Array): void {
+    const w = this.terrain.gw, h = this.terrain.gh, tmp = this.tmp, R = DEPTH_R;
+    for (let y = 0; y < h; y++) {
+      const o = y * w;
+      let s = 0;
+      for (let x = 0; x < R; x++) s += from[o + x];
+      for (let x = 0; x < w; x++) {
+        if (x + R < w) s += from[o + x + R];
+        if (x > R) s -= from[o + x - R - 1];
+        tmp[o + x] = s;
+      }
+    }
+    const col = this.col;
+    col.fill(0);
+    for (let y = 0; y < R; y++) for (let x = 0; x < w; x++) col[x] += tmp[y * w + x];
+    for (let y = 0; y < h; y++) {
+      const o = y * w, a = (y + R) * w, b = (y - R - 1) * w;
+      if (y + R < h) for (let x = 0; x < w; x++) col[x] += tmp[a + x];
+      if (y > R) for (let x = 0; x < w; x++) col[x] -= tmp[b + x];
+      for (let x = 0; x < w; x++) to[o + x] = col[x] > 0 ? col[x] : 0;
     }
   }
 
   private solveFlow(c: number): void {
     const { p, cost } = this, e = this.terrain.edge, own = this.dens[c];
-    for (let k = 0; k < cost.length; k++) cost[k] = 1 + e[k] * p.wallCost + Math.min(own[k], 1.6) * p.friendCost;
+    const { wallCost, friendCost, rivalCost } = p;
+    for (let k = 0; k < cost.length; k++) {
+      const o = own[k];
+      cost[k] = 1 + e[k] * wallCost + (o < 1.6 ? o : 1.6) * friendCost;
+    }
     for (const o of this.colours) {
       if (o === c) continue;
       const d = this.dens[o];
-      for (let k = 0; k < cost.length; k++) cost[k] += Math.min(d[k], 1.2) * p.rivalCost;
+      for (let k = 0; k < cost.length; k++) if (d[k] > 0) cost[k] += (d[k] < 1.2 ? d[k] : 1.2) * rivalCost;
     }
     const src: number[] = [];
     for (const r of this.ramsOf[c]) src.push(this.rams[r].x, this.rams[r].y);
@@ -430,6 +466,9 @@ export class Sim {
     this.buildPairs();
     const { pairs, np } = this;
     const D = p.spacing, D2 = D * D;
+    const near = this.nearEdge;
+    let ne = 0;
+    for (let i = 0; i < n; i++) if (!this.swimming[i] && t.at(x[i], y[i]) < p.sheepRadius + 1.2) near[ne++] = i;
     for (let it = 0; it < p.iterations; it++) {
       for (let k = 0; k < np; k += 2) {
         const i = pairs[k], j = pairs[k + 1];
@@ -459,9 +498,9 @@ export class Sim {
             }
           }
       }
-      for (let i = 0; i < n; i++) {
-        const d = t.at(x[i], y[i]);
-        if (d < p.sheepRadius && !this.swimming[i]) {
+      for (let a = 0; a < ne; a++) {
+        const i = near[a], d = t.at(x[i], y[i]);
+        if (d < p.sheepRadius) {
           t.grad(x[i], y[i]);
           const m = Math.min(p.sheepRadius - d, 0.3);
           x[i] += t.gx * m; y[i] += t.gy * m;
@@ -502,7 +541,7 @@ export class Sim {
     byF.fill(0);
     friends.fill(0);
     const S2 = p.shoveRange * p.shoveRange, T2 = p.touchRange * p.touchRange;
-    const scale = this.shoveScale;
+    const scale = this.shoveScale, gw = this.terrain.gw, gh = this.terrain.gh, depth = this.depth;
     for (let k = 0; k < np; k += 2) {
       const i = pairs[k], j = pairs[k + 1], ci = colour[i], cj = colour[j];
       if (ci === LOOSE && cj === LOOSE) continue;
@@ -517,12 +556,17 @@ export class Sim {
         }
       } else if (d2 < S2 && d2 > 1e-6) {
         const d = Math.sqrt(d2), nx = ex / d, ny = ey / d;
-        let fi = Math.max(p.shoveSide, wx[i] * nx + wy[i] * ny);
-        let fj = Math.max(p.shoveSide, -(wx[j] * nx + wy[j] * ny));
+        // Being locally outnumbered is what being surrounded means: the deeper flock shoves harder here.
+        const mx = ((x[i] + x[j]) * 0.5) | 0, my = ((y[i] + y[j]) * 0.5) | 0;
+        const m = (my < 0 ? 0 : my >= gh ? gh - 1 : my) * gw + (mx < 0 ? 0 : mx >= gw ? gw - 1 : mx);
+        const da = depth[ci][m], db = depth[cj][m], edge = (p.depth * (da - db)) / (da + db + 1);
+        let fi = Math.max(p.shoveSide + (edge > 0 ? edge * p.pocket : 0), wx[i] * nx + wy[i] * ny) * (1 + edge);
+        let fj = Math.max(p.shoveSide - (edge < 0 ? edge * p.pocket : 0), -(wx[j] * nx + wy[j] * ny)) * (1 - edge);
         const a = counts[ci], b = counts[cj], u = (b - a) / (a + b + 1);
         if (u > 0) fi *= 1 + p.underdog * u; else fj *= 1 - p.underdog * u;
-        if (this.running[i]) fi *= p.bellShove;
-        if (this.running[j]) fj *= p.bellShove;
+        // Runners shove weakly, but a glancing blow does less to them too.
+        if (this.running[i]) { fi *= p.bellShove; fj *= p.bellGuard; }
+        if (this.running[j]) { fj *= p.bellShove; fi *= p.bellGuard; }
         if (this.swimming[i]) fi = 0;
         if (this.swimming[j]) fj = 0;
         drain[j] += fi; drain[i] += fj;
@@ -625,3 +669,5 @@ export class Sim {
 
 /** Neighbour search cell, a little wider than any range used between two sheep. */
 const CELL = 1.4;
+/** How far around a contact counts as its depth. */
+const DEPTH_R = 7;

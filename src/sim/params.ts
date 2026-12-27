@@ -31,25 +31,33 @@ export const PARAMS = {
   flowEvery: 5,
 
   /** Dye drained per second by one rival shoving straight on at full strength. */
-  shoveRate: 1.3,
+  shoveRate: 1.15,
   /** Share of a full shove given by a sheep that is touching but not pushing that way. */
-  shoveSide: 0.12,
+  shoveSide: 0.06,
   /** How far apart two sheep can be and still shove. */
   shoveRange: 1.25,
   /** Dye regained per second per friend packed around a sheep, once nobody has shoved it for a moment. */
-  healPerFriend: 0.06,
+  healPerFriend: 0.08,
   healBase: 0.03,
   healDelay: 0.5,
   /** Dye a sheep starts with when it is first touched, and when it is turned. */
   joinDye: 0.35,
   turnDye: 0.3,
+  /** How much the flock that is deeper right here out-shoves the thinner one. A straight front is even; a pocket melts. */
+  depth: 0.7,
+  /** Extra sideways shove for the deeper flock, so the last of a pocket does not linger. */
+  pocket: 0.4,
   /** Small flocks shove harder. 0 turns it off. */
-  underdog: 0.45,
+  underdog: 0.8,
 
   bellSeconds: 3,
   bellCooldown: 12,
   bellSpeed: 2,
+  /** The ram hurries too, or its flock would only bunch up behind it. */
+  bellRam: 1.45,
   bellShove: 0.5,
+  /** Share of a shove that lands on a sheep that is running. */
+  bellGuard: 0.65,
 
   touchRange: 1.35,
   ramTouchRange: 2.4,
