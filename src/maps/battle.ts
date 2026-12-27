@@ -16,15 +16,15 @@ const homeHill: MapDef = {
     // The low corner, front and centre.
     [[72, 45.5], [51, 49.5], [54, 68]],
     // The yard on the right and its gate.
-    [[85, 10], [86, 31], [99, 35.5]],
-    [[106, 35.5], [120, 34]],
+    [[85, 10], [86, 29], [97, 35.5]],
+    [[107, 35.5], [120, 34]],
   ],
   houses: [{ x: 67, y: 22, w: 9, h: 6.5 }, { x: 97, y: 16, w: 8, h: 6 }],
   trees: [
     [7, 5.5], [21, 4], [33, 5], [49, 4.5], [73, 3.5], [92, 4], [114, 5],
     [6, 21], [23, 17], [47, 19], [44, 23], [115, 17], [68, 60], [110, 61],
   ],
-  spawns: [[15, 34], [98, 54], [106, 24], [36, 60]],
+  spawns: [[15, 34], [96, 54], [98, 30], [36, 60]],
 };
 
 /** A river down the middle in four pools. The land is the same for both banks after half a turn. */
