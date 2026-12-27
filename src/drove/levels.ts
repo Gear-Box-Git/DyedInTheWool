@@ -409,5 +409,5 @@ export function droveStars(l: DroveLevel, sim: Sim): 1 | 2 | 3 {
 /** The road starts on the hills at first light and reaches the sea in the evening. */
 export function droveMood(l: DroveLevel): Mood {
   const i = DROVE.findIndex((k) => k.id === l.id);
-  return i < 4 ? 'dawn' : i < 13 ? 'day' : i < 15 ? 'sea' : 'late';
+  return i < 4 ? 'dawn' : i < 15 ? 'day' : i < 17 ? 'sea' : 'late';
 }

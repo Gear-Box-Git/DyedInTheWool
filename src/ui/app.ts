@@ -1,6 +1,7 @@
 import type { MatchConfig, MapDef, RamInput } from '../contracts.ts';
 import type { DroveLevel } from '../drove/levels.ts';
 import { Stage, type MatchResult, type OnlineMatchLike } from '../game/session.ts';
+import { MAPS } from '../maps.ts';
 import { drawMapThumb } from '../maps/thumb.ts';
 import { createPortraits } from '../render/portrait.ts';
 import { Barn } from './barn.ts';
@@ -26,7 +27,13 @@ export interface Screen {
   frame?: (dt: number) => void;
   /** The field shows through, so keep drawing it. */
   clear?: boolean;
+  /** Coming back to a page with the same key puts the focus on the button it was left by. */
+  key?: string;
+  /** Milliseconds during which presses do nothing, for pages that turn up while people are still pressing things. */
+  hold?: number;
 }
+/** Same button on a page that has been made again. */
+const label = (b: Element): string => b.getAttribute('aria-label') ?? b.querySelector('b')?.textContent ?? b.textContent ?? '';
 /** How a match was started, so it can be started again. */
 export interface Launch {
   config: () => MatchConfig;
@@ -37,6 +44,12 @@ export interface Launch {
 }
 
 const DROVE_KEY = 'ditw.drove';
+
+/** Best stars per stop, with anything that is not 1 to 3 stars left out. */
+export function cleanStars(v: unknown): Record<string, number> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(v).filter(([, n]) => n === 1 || n === 2 || n === 3));
+}
 
 export class App {
   readonly root: HTMLElement;
@@ -51,6 +64,11 @@ export class App {
   readonly plans: Partial<Record<Plan['mode'], Plan>> = {};
   private screen: Screen | null = null;
   private launch: Launch | null = null;
+  private warmed = false;
+  private shownAt = 0;
+  private holdUntil = 0;
+  private pads = 0;
+  private readonly left = new Map<string, string>();
   private portraits: ReturnType<typeof createPortraits> | null = null;
   private readonly thumbs = new Map<string, HTMLCanvasElement>();
   private readonly layer = h('div', { class: 'layer' });
@@ -60,23 +78,43 @@ export class App {
     this.lobby = lobby;
     this.stage = new Stage(root, this.settings);
     root.append(this.layer);
-    const saved = store.get<unknown>(DROVE_KEY, {});
-    this.droveStars = saved && typeof saved === 'object' && !Array.isArray(saved) ? (saved as Record<string, number>) : {};
+    this.droveStars = cleanStars(store.get<unknown>(DROVE_KEY, {}));
     this.nav.onBack = () => { if (this.screen?.back) { this.stage.sound.ui('back'); this.screen.back(); } };
     this.nav.onMove = () => this.stage.sound.ui('move');
     this.stage.onFrame = (dt) => { this.nav.poll(dt); this.screen?.frame?.(dt); };
-    this.stage.input.onPads = () => this.screen?.pads?.();
+    this.stage.input.onPads = () => this.padsChanged();
     // Sound may only start from a real press.
     const wake = () => this.stage.sound.unlock();
     window.addEventListener('pointerdown', wake);
     window.addEventListener('keydown', wake);
+    // A press meant for the last page must not land on this one: the second half of a double click, or a bell rung at the final whistle.
+    this.layer.addEventListener('click', (e) => {
+      const now = performance.now(), age = now - this.shownAt;
+      // Somebody still hammering a button gets a little longer, but not for ever.
+      const held = now < this.holdUntil;
+      if (held) this.holdUntil = Math.min(this.shownAt + 4000, Math.max(this.holdUntil, now + 500));
+      if (held || (e.detail > 1 && age < 450)) { e.preventDefault(); e.stopPropagation(); return; }
+      const b = (e.target as Element).closest('button');
+      if (b && this.screen?.key) this.left.set(this.screen.key, label(b));
+    }, true);
     this.layer.addEventListener('click', (e) => {
       const b = (e.target as Element).closest('button');
       if (b && !b.dataset.quiet) this.stage.sound.ui(b.classList.contains('back') ? 'back' : 'pick');
     });
     lobby.onStart((online) => this.play({ config: () => online.config, online, from: () => onlineScreen(this, '') }));
     this.applySettings();
-    this.home();
+    // The words first. The field behind them takes longer to build, so it waits until they are on the screen.
+    this.show(titleScreen(this));
+    requestAnimationFrame(() => setTimeout(() => { if (!this.stage.playing) this.stage.menu(); }));
+  }
+
+  /** Draw the rams and lands for the set-up pages, one piece at a time, while a page that does not move is up. */
+  warm(): void {
+    if (this.warmed) return;
+    this.warmed = true;
+    const jobs = [() => { this.portrait(0); }, ...MAPS.flatMap((m, i) => [() => { this.thumb(m, 200, 112); }, ...(i ? [] : [() => { this.thumb(m, 800, 450); }])])];
+    const next = () => { jobs.shift()?.(); if (jobs.length) setTimeout(next, 16); };
+    setTimeout(next, 60);
   }
 
   applySettings(): void {
@@ -94,8 +132,10 @@ export class App {
     this.stage.covered = !s.clear;
     this.nav.root = s.el;
     this.nav.settle();
-    this.nav.focus(s.el.querySelector<HTMLElement>('[data-first]') ?? this.nav.items()[0]);
-    s.el.scrollTop = 0;
+    this.shownAt = performance.now();
+    this.holdUntil = this.shownAt + (s.hold ?? 0);
+    const from = s.key ? this.left.get(s.key) : undefined, items = this.nav.items();
+    this.nav.focus((from && items.find((b) => label(b) === from)) || (s.el.querySelector<HTMLElement>('[data-first]') ?? items[0]));
   }
   private clear(): void {
     this.screen?.gone?.();
@@ -124,11 +164,21 @@ export class App {
   pause(): void {
     if (this.screen || !this.stage.playing) return;
     this.stage.pause(true);
+    this.left.delete('pause');
     this.show(pauseScreen(this, {
+      gone: () => this.stage.missingPads(),
       online: !!this.launch?.online,
       drove: !!this.launch?.level,
       resume: () => { this.clear(); this.stage.pause(false); },
     }));
+  }
+  private padsChanged(): void {
+    const had = this.pads;
+    this.pads = this.stage.input.padList().length;
+    this.stage.mendPads();
+    // Somebody's gamepad has died in the middle of a match. Wait for them.
+    if (this.pads < had && this.stage.playing && !this.launch?.online && (this.stage.missingPads().length || this.stage.input.last === 'pad')) this.pause();
+    this.screen?.pads?.();
   }
   /** Leave the match for the page it was set up on. */
   leave(quit = true): void {
@@ -140,6 +190,8 @@ export class App {
 
   private finish(r: MatchResult): void {
     if (r.level && r.won) {
+      // Another tab may have got further in the meantime.
+      for (const [id, n] of Object.entries(cleanStars(store.get<unknown>(DROVE_KEY, {})))) this.droveStars[id] = Math.max(this.droveStars[id] ?? 0, n);
       this.droveStars[r.level.id] = Math.max(this.droveStars[r.level.id] ?? 0, r.stars ?? 1);
       store.set(DROVE_KEY, this.droveStars);
     } else if (!r.level && !r.cut) this.barn.hang(r.blanket);

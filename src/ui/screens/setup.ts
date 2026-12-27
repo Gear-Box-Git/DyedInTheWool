@@ -3,7 +3,7 @@ import { deviceHow, deviceName, KEYS, type Device } from '../../game/input.ts';
 import { MAPS } from '../../maps.ts';
 import { page, type App, type Screen } from '../app.ts';
 import { cap, h } from '../dom.ts';
-import { buildConfig, isBot, isHuman, LEVELS, newPlan, planProblem, seatColour, type Mode, type Role } from '../plan.ts';
+import { buildConfig, isBot, isHuman, LEVELS, newPlan, planProblem, seatColour, type Mode, type Plan, type Role } from '../plan.ts';
 import { playScreen } from './title.ts';
 
 const TITLES: Record<Mode, string> = { solo: 'Against the computer', sofa: 'Sofa', teams: 'Two rams, one flock' };
@@ -38,15 +38,19 @@ export function choice<T>(label: string, options: [T, string][], get: () => T, s
   return el;
 }
 
+const planFor = (app: App, mode: Mode): Plan => (app.plans[mode] ??= newPlan(mode, MAPS[0].id, app.settings.colour, app.stage.input.padList(), coarse()));
+export const soloPlan = (app: App): Plan => planFor(app, 'solo');
+export function startPlan(app: App, mode: Mode, from: () => Screen): void {
+  const plan = planFor(app, mode);
+  if (planProblem(plan)) return;
+  app.play({ config: () => buildConfig(plan, MAPS.find((m) => m.id === plan.mapId) ?? MAPS[0], (Math.random() * 1e9) | 0), from });
+}
+
 export function setupScreen(app: App, mode: Mode): Screen {
-  const { input } = app.stage;
-  const plan = (app.plans[mode] ??= newPlan(mode, MAPS[0].id, app.settings.colour, input.padList(), coarse()));
+  const { input } = app.stage, plan = planFor(app, mode);
   const back = () => app.go(playScreen);
   const rams = h('div', { class: `rams ${mode}` }), why = h('p', { class: 'why', role: 'status' });
-  const go = h('button', { class: 'go', 'data-first': true, onclick: () => {
-    if (planProblem(plan)) return;
-    app.play({ config: () => buildConfig(plan, MAPS.find((m) => m.id === plan.mapId) ?? MAPS[0], (Math.random() * 1e9) | 0), from: () => setupScreen(app, mode) });
-  } }, 'Start');
+  const go = h('button', { class: 'go', 'data-first': true, 'data-quiet': true, onclick: () => startPlan(app, mode, () => setupScreen(app, mode)) }, 'Start');
 
   const devices = (): string[] => [...input.padList(), 'keys1', 'keys2', 'keys3', 'keys4', 'mouse', ...(coarse() ? ['touch'] : [])];
   const roles = (): Role[] => [...(mode === 'solo' ? [] : devices()), 'bot0', 'bot1', 'bot2', 'bot3', 'off'];
@@ -91,10 +95,16 @@ export function setupScreen(app: App, mode: Mode): Screen {
     else rams.replaceChildren(...[0, 1, 2, 3].map(card));
     if (at) rams.querySelector<HTMLElement>(`[data-k="${CSS.escape(at)}"]`)?.focus();
     const p = planProblem(plan);
-    why.textContent = p || (mode === 'solo' ? 'All four play exactly the same. The only edge is how you steer.' : 'Move your stick and your ram will nod.');
+    why.textContent = p || (mode === 'solo' ? 'All four play exactly the same. The only edge is how you steer.' : coarse() && plan.seats.filter(isHuman).length < 2 ? 'One screen, one thumb. Plug in a gamepad or a keyboard and somebody else can join.' : 'Try your keys or stick. Your ram will nod.');
     why.classList.toggle('bad', !!p);
     go.setAttribute('aria-disabled', String(!!p));
   };
+  const dropped = () => {
+    const now = input.padList();
+    for (const [i, r] of plan.seats.entries()) if (r.startsWith('pad') && !now.includes(r as Device)) plan.seats[i] = ['keys1', 'keys2', 'keys3', 'keys4'].find((k) => !plan.seats.includes(k)) ?? 'bot1';
+  };
+  // It may have gone while this page was away.
+  dropped();
   draw();
 
   const land = mapPicker(app, () => plan.mapId, (id) => { plan.mapId = id; });
@@ -114,7 +124,7 @@ export function setupScreen(app: App, mode: Mode): Screen {
         const s = plan.seats.findIndex((r) => r.startsWith('keys'));
         if (s >= 0) plan.seats[s] = p; else { const b = plan.seats.findIndex((r) => !isHuman(r)); if (b >= 0) plan.seats[b] = p; }
       }
-      for (const [i, r] of plan.seats.entries()) if (r.startsWith('pad') && !now.includes(r as Device)) plan.seats[i] = ['keys1', 'keys2', 'keys3', 'keys4'].find((k) => !plan.seats.includes(k)) ?? 'bot1';
+      dropped();
       known.clear();
       for (const p of now) known.add(p);
       draw();

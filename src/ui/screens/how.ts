@@ -1,5 +1,6 @@
 import { FLOCKS, WOOL } from '../../contracts.ts';
 import { page, type App, type Screen } from '../app.ts';
+import { PARAMS } from '../../sim/params.ts';
 import { h } from '../dom.ts';
 import { titleScreen } from './title.ts';
 
@@ -24,7 +25,6 @@ export function howScreen(app: App): Screen {
   const wall = '<polyline points="180,0 176,62" stroke="#d3cebf" stroke-width="7" fill="none"/><polyline points="172,108 176,170" stroke="#d3cebf" stroke-width="7" fill="none"/>';
   const stream: Dot[] = [...blob(80, 92, 62, 44, 0), ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((i): Dot[] => [[146 + i * 12, 88 - i * 2, 0], [150 + i * 12, 78 - i * 1.5, 0]])];
   const loose: Dot[] = [[210, 130, 4], [232, 146, 4], [262, 120, 4], [290, 138, 4], [300, 30, 4], [222, 24, 4]];
-  const front = [...blob(95, 85, 80, 62, 0, (x) => (x > 142 ? 0.35 : x > 128 ? 0.7 : 1)), ...blob(232, 85, 66, 56, 1, (x) => (x < 184 ? 0.2 : x < 198 ? 0.6 : 1))];
   const inner = blob(165, 85, 34, 26, 1, (x, y) => (((x - 165) / 34) ** 2 + ((y - 85) / 26) ** 2 > 0.45 ? 0.3 : 1));
   const ring = blob(165, 85, 112, 68, 0, (x, y) => (((x - 165) / 60) ** 2 + ((y - 85) / 48) ** 2 < 1.1 ? 0.7 : 1)).filter(([x, y]) => ((x - 165) / 44) ** 2 + ((y - 85) / 35) ** 2 > 1);
   const run: Dot[] = Array.from({ length: 24 }, (_, i): Dot => [30 + i * 9.5, 96 + Math.sin(i * 1.9) * 9 - i * 0.6, 2]);
@@ -33,12 +33,11 @@ export function howScreen(app: App): Screen {
     back,
     el: page({ title: 'How to play', tone: 'red', back, action: h('button', { class: 'go', 'data-first': true, onclick: back }, 'Got it') },
       h('div', { class: 'lessons' },
-        bit('wool', 'Go and stand somewhere', 'You move your ram. Every sheep takes the shortest way to it, round walls and through gates. White sheep you touch join you.', field([...stream, ...loose], [[262, 66, 0]], wall, 'A red flock pours through a gap in a wall towards its ram.')),
-        bit('blue', 'A pressed sheep fades, then turns', 'Shoved sheep lose their dye. Once white, they take the colour of whoever was shoving. Friends packed close bring the colour back.', field(front, [[80, 85, 0], [250, 85, 1]], '', 'Red and blue flocks meet. The sheep between them are pale.')),
-        bit('yel', 'Get around them', 'Head on, nobody gains much. Walk straight through a rival flock and yours will flow round both sides to follow. Then turn back.', field([...ring, ...inner], [[256, 85, 0], [165, 85, 1]], '', 'Red has surrounded a small blue flock.')),
-        bit('plum', 'Ring the bell', 'Your flock runs at double speed for 3 seconds, then the bell needs 12 to recover. Running sheep shove at half strength, so ring it to get there first.', field(run, [[284, 76, 2]], '', 'A yellow flock strings out behind its running ram.')),
-        h('section', { class: 'wide ink' }, h('h2', {}, 'A match lasts five minutes'),
-          h('ol', { class: 'acts3' }, h('li', {}, h('b', {}, 'Gather'), h('span', {}, 'First minute'), 'Dye the loose white sheep.'), h('li', {}, h('b', {}, 'Shove'), h('span', {}, 'Three minutes'), 'Circle, trap, retreat and steal sheep back.'), h('li', {}, h('b', {}, 'Sundown'), h('span', {}, 'Last minute'), 'Shoving works twice as fast. No lead is safe.')),
-          h('p', {}, 'Hold every sheep, or the most when the sun goes down.')))),
+        bit('wool', 'Go and stand somewhere', 'You steer the ram. Every sheep takes the shortest way to it. White ones you touch join in.', field([...stream, ...loose], [[262, 66, 0]], wall, 'A red flock pours through a gap in a wall towards its ram.')),
+        bit('yel', 'Get around them', 'Shoved sheep fade to white, then change sides. Head on, nobody gains. Walk through, turn back, close the ring.', field([...ring, ...inner], [[256, 85, 0], [165, 85, 1]], '', 'Red has surrounded a small blue flock, which is fading at the edges.')),
+        bit('plum', 'Ring the bell', `Your flock runs for ${PARAMS.bellSeconds} seconds, then the bell rests for ${PARAMS.bellCooldown}. Runners shove feebly, so ring it to get there first.`, field(run, [[284, 76, 2]], '', 'A yellow flock strings out behind its running ram.')),
+        h('section', { class: 'wide ink' },
+          h('ol', { class: 'acts3' }, h('li', {}, h('b', {}, 'Gather'), 'Dye the loose white sheep.'), h('li', {}, h('b', {}, 'Shove'), 'Circle, trap, retreat and steal sheep back.'), h('li', {}, h('b', {}, 'Sundown'), 'Shoving works twice as fast.')),
+          h('p', {}, `The most sheep after ${PARAMS.matchSeconds === 300 ? 'five' : PARAMS.matchSeconds / 60} minutes wins.`)))),
   };
 }

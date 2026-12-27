@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deadzone, Input, KEYS, quantise } from '../src/game/input.ts';
+import { deadzone, deviceBell, Input, KEYS, quantise } from '../src/game/input.ts';
 import { MAPS } from '../src/maps.ts';
 import { Barn, BARN_MAX, packBlanket, unpackBlanket } from '../src/ui/barn.ts';
 import { clock, num } from '../src/ui/dom.ts';
@@ -7,6 +7,8 @@ import { buildFont } from '../src/ui/font.ts';
 import { findMoments, ORDER, ROWS, stitchAt, weave, type BlanketData } from '../src/ui/knit.ts';
 import { buildConfig, newPlan, planProblem } from '../src/ui/plan.ts';
 import { cleanSettings } from '../src/ui/settings.ts';
+import { resultTitle } from '../src/game/session.ts';
+import { cleanStars } from '../src/ui/app.ts';
 
 const key = (code: string, repeat = false) => ({ code, repeat, preventDefault() {} });
 
@@ -73,6 +75,31 @@ describe('controls', () => {
   });
 });
 
+it('knows what is in people\'s hands before a match begins', () => {
+  const i = new Input();
+  const down = (pointerType: string) => (i as unknown as { pointer(e: unknown, w: string): void; el: unknown }).pointer({ pointerType, clientX: 5, clientY: 5, pointerId: 1 }, 'down');
+  (i as unknown as { el: unknown }).el = { getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+  down('touch');
+  expect(i.last).toBe('touch');
+  // It was only a menu, so nothing walks and nothing rings.
+  expect(i.stick).toBeNull();
+  expect(i.take('any').bell).toBe(false);
+  down('mouse');
+  expect(i.last).toBe('mouse');
+  i.key(key('KeyW'), true);
+  expect(i.last).toBe('keys');
+  for (const d of [...Object.keys(KEYS), 'mouse', 'touch', 'pad1']) expect(deviceBell(d)).not.toBe('');
+});
+it('only says every sheep when it is every sheep', () => {
+  const sim = (loose: number) => ({ winner: 1, colours: [0, 1], counts: [0, 900], loose }) as unknown as Parameters<typeof resultTitle>[0];
+  expect(resultTitle(sim(0))).toBe('Every sheep is blue');
+  expect(resultTitle(sim(48))).toBe('Blue takes the hill');
+});
+it('throws away nonsense where the drove stars should be', () => {
+  expect(cleanStars({ a: 3, b: 'lots', c: null, d: 9, e: 1 })).toEqual({ a: 3, e: 1 });
+  for (const bad of [null, 4, 'x', [1]]) expect(cleanStars(bad)).toEqual({});
+});
+
 const history = () => Array.from({ length: 301 }, (_, t) => [60 + t * 4, Math.max(0, 700 - t * 4), t < 200 ? 300 : 0, 100, Math.max(0, 900 - t * 9)]);
 const blanket = (when = 5): BlanketData => ({ rows: weave(history()), moments: findMoments(history(), 240), winner: 0, mapName: 'Home Hill', when, title: 'Red takes the hill' });
 
@@ -117,6 +144,15 @@ describe('the barn', () => {
     expect(again).toHaveLength(BARN_MAX);
     expect(again[0].when).toBe(69);
   });
+  it('keeps what another tab has hung, and does not bring back what was taken down', () => {
+    const a = new Barn(), b = new Barn();
+    a.all(); b.all();
+    a.hang(blanket(1)); b.hang(blanket(2)); a.hang(blanket(3));
+    expect(new Barn().all().map((x) => x.when)).toEqual([3, 2, 1]);
+    a.remove(a.all()[1]);
+    a.hang(blanket(4));
+    expect(new Barn().all().map((x) => x.when)).toEqual([4, 3, 1]);
+  });
   it('drops the oldest when the browser is short of room, and lives without storage', () => {
     room = 4000;
     const b = new Barn();
@@ -151,6 +187,11 @@ describe('setting up a match', () => {
       const d = (a: number, b: number) => Math.hypot(MAPS[0].spawns[a][0] - MAPS[0].spawns[b][0], MAPS[0].spawns[a][1] - MAPS[0].spawns[b][1]);
       expect(d(s[0].spawn, s[1].spawn)).toBeLessThan(d(s[0].spawn, s[2].spawn));
     }
+  });
+  it('does not hand a keyboard to somebody holding a phone', () => {
+    expect(newPlan('sofa', 'home-hill', 0, [], true).seats.slice(0, 2)).toEqual(['touch', 'bot1']);
+    expect(newPlan('sofa', 'home-hill', 0, ['pad0'], true).seats.slice(0, 2)).toEqual(['pad0', 'touch']);
+    expect(newPlan('sofa', 'home-hill', 0, []).seats.slice(0, 2)).toEqual(['keys1', 'keys2']);
   });
   it('says what is missing', () => {
     const p = newPlan('sofa', 'home-hill', 0, []);

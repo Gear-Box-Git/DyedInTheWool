@@ -11,6 +11,9 @@ export const KEYS: Record<string, KeyLayout> = {
   keys3: { up: ['KeyI'], down: ['KeyK'], left: ['KeyJ'], right: ['KeyL'], bell: ['KeyU', 'KeyO'] },
   keys4: { up: ['Numpad8'], down: ['Numpad5', 'Numpad2'], left: ['Numpad4'], right: ['Numpad6'], bell: ['Numpad0', 'NumpadEnter', 'NumpadAdd'] },
 };
+/** The bell on each set of controls, in as few letters as possible. */
+const BELL_KEYS: Record<string, string> = { keys1: 'Space', keys2: 'Enter', keys3: 'U', keys4: '0', mouse: 'Click', touch: 'Second finger' };
+export const deviceBell = (d: string): string => (d.startsWith('pad') ? 'Any button' : (BELL_KEYS[d] ?? ''));
 export const DEVICE_NAMES: Record<string, { name: string; how: string }> = {
   keys1: { name: 'W A S D', how: 'Space rings the bell' },
   keys2: { name: 'Arrow keys', how: 'Enter or right Shift rings' },
@@ -61,7 +64,7 @@ export class Input {
   mouse: { x: number; y: number } | null = null;
   stick: TouchStick | null = null;
   /** What was touched last, so prompts can show the right buttons. */
-  last: 'keys' | 'mouse' | 'touch' | 'pad' = 'keys';
+  last: 'keys' | 'mouse' | 'touch' | 'pad' = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   /** Turns a pointer position into a place on the field. The session fills this in. */
   toWorld: ((x: number, y: number) => { x: number; y: number }) | null = null;
   /** The field is laid on its side on this screen, so up on the stick is right on the map. */
@@ -114,7 +117,7 @@ export class Input {
 
   key(e: Pick<KeyboardEvent, 'code' | 'repeat' | 'preventDefault'> & { metaKey?: boolean; ctrlKey?: boolean; stopImmediatePropagation?: () => void }, down: boolean): void {
     if (!down) { this.down.delete(e.code); return; }
-    if (!this.active) return;
+    if (!this.active) { this.last = 'keys'; return; }
     // Shortcuts belong to the browser. A Mac also never says when a letter is let go while Cmd is down.
     if (e.metaKey) this.down.clear();
     if (e.metaKey || e.ctrlKey) return;
@@ -140,6 +143,8 @@ export class Input {
     const box = this.el?.getBoundingClientRect();
     if (!box) return;
     const x = e.clientX - box.left, y = e.clientY - box.top;
+    // Counts in the menus too, so a match starts with the right words on it.
+    if (what === 'down') this.last = e.pointerType === 'mouse' ? 'mouse' : 'touch';
     if (e.pointerType === 'mouse') {
       if (!this.active) return;
       if (what === 'move' || what === 'down') { this.mouse = { x, y }; this.last = 'mouse'; }
@@ -178,14 +183,14 @@ export class Input {
       if (this.active) {
         if (bell && was && !was.bell) this.rung.add(`pad${p.index}`);
         if (start && was && !was.start) this.onPause();
-        if (bell || v[0] || v[1]) this.last = 'pad';
       }
+      if (bell || v[0] || v[1]) this.last = 'pad';
       this.pads.set(p.index, { v, bell, start });
     }
     for (const k of this.pads.keys()) if (!seen.has(k)) this.pads.delete(k);
   }
   /** Gamepads plugged in now. */
-  padList(): Device[] { return [...this.pads.keys()].sort().map((i) => `pad${i}` as Device); }
+  padList(): Device[] { return [...this.pads.keys()].sort((a, b) => a - b).map((i) => `pad${i}` as Device); }
 
   private vec(d: Device, ram?: { x: number; y: number }): Vec {
     const v = this.raw(d, ram);
