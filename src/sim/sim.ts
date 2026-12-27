@@ -113,11 +113,18 @@ export class Sim {
   readonly flow: (FlowField | null)[] = [null, null, null, null];
   private readonly ramsOf: number[][] = [[], [], [], []];
   readonly dens: Float32Array[] = [];
-  /** Sheep of each colour within a few steps of each cell: how deep a flock stands there. */
+  /** How deep each flock stands about each block of BLOCK by BLOCK cells, walls allowed for. */
   readonly depth: Float32Array[] = [];
   private readonly cost: Float32Array;
   private readonly tmp: Float32Array;
-  private readonly col: Float32Array;
+  readonly bw: number;
+  readonly bh: number;
+  private readonly damp: Float32Array;
+  private readonly damp2: Float32Array;
+  private readonly right: Float32Array;
+  private readonly down: Float32Array;
+  /** The terrain version that right and down were worked out for. */
+  private passed = -1;
   /** Sheep close enough to an edge to need checking against it this tick. */
   private readonly nearEdge: Int32Array;
   /** 1 for a sheep so far from every edge that it cannot reach one this tick. */
@@ -132,6 +139,7 @@ export class Sim {
   private np = 0;
   private close = new Int32Array(0);
   private readonly drain: Float32Array;
+  private readonly give: Float32Array;
   private readonly by: Uint8Array;
   private readonly byF: Float32Array;
 
@@ -157,7 +165,7 @@ export class Sim {
     const f = () => new Float32Array(n);
     this.x = f(); this.y = f(); this.px = f(); this.py = f(); this.vx = f(); this.vy = f();
     this.wx = f(); this.wy = f(); this.dye = f(); this.calm = f(); this.press = f(); this.quirk = f(); this.jam = f();
-    this.drain = f(); this.byF = f();
+    this.drain = f(); this.give = f(); this.byF = f();
     this.colour = new Uint8Array(n).fill(LOOSE);
     this.running = new Uint8Array(n);
     this.swimming = new Uint8Array(n);
@@ -167,10 +175,13 @@ export class Sim {
     const g = this.terrain.gw * this.terrain.gh;
     this.cost = new Float32Array(g);
     this.tmp = new Float32Array(g);
-    this.col = new Float32Array(this.terrain.gw);
+    this.bw = Math.ceil(this.terrain.gw / BLOCK);
+    this.bh = Math.ceil(this.terrain.gh / BLOCK);
+    const blocks = () => new Float32Array(this.bw * this.bh);
+    this.damp = blocks(); this.damp2 = blocks(); this.right = blocks(); this.down = blocks();
     this.nearEdge = new Int32Array(n);
     this.far = new Uint8Array(n);
-    for (let c = 0; c < COLOURS; c++) { this.dens.push(new Float32Array(g)); this.depth.push(new Float32Array(g)); }
+    for (let c = 0; c < COLOURS; c++) { this.dens.push(new Float32Array(g)); this.depth.push(new Float32Array(this.bw * this.bh)); }
     for (const c of this.colours) this.flow[c] = new FlowField(this.terrain);
 
     this.cw = Math.ceil(map.w / CELL) + 1;
@@ -311,6 +322,7 @@ export class Sim {
   }
 
   private densities(): void {
+    if (this.passed !== this.terrain.version) this.passages();
     const w = this.terrain.gw, h = this.terrain.gh, tmp = this.tmp;
     for (const c of this.colours) {
       const d = this.dens[c];
@@ -328,32 +340,54 @@ export class Sim {
           d[k] = tmp[k] * 0.28 + (tmp[k - l] + tmp[k + r] + tmp[k - u] + tmp[k + b]) * 0.12
             + (tmp[k - l - u] + tmp[k + r - u] + tmp[k - l + b] + tmp[k + r + b]) * 0.06;
         }
-      this.box(d, this.depth[c]);
+      this.spread(c);
     }
   }
 
-  /** Sum over a square of DEPTH_R cells each way, as two running sums. */
-  private box(from: Float32Array, to: Float32Array): void {
-    const w = this.terrain.gw, h = this.terrain.gh, tmp = this.tmp, R = DEPTH_R;
+  /**
+   * How many of each flock stand within reach of a place, on a coarse grid. The numbers spread out from block to
+   * block like damp through wool, but only where the ground is open, so a crowd behind a wall lends no weight to
+   * the few who have squeezed through its gate.
+   */
+  private spread(c: number): void {
+    const { bw, bh, right, down } = this, to = this.depth[c], w = this.terrain.gw, h = this.terrain.gh, count = this.tmp;
+    let a = this.damp, b = this.damp2;
+    a.fill(0);
     for (let y = 0; y < h; y++) {
-      const o = y * w;
-      let s = 0;
-      for (let x = 0; x < R; x++) s += from[o + x];
-      for (let x = 0; x < w; x++) {
-        if (x + R < w) s += from[o + x + R];
-        if (x > R) s -= from[o + x - R - 1];
-        tmp[o + x] = s;
+      const o = ((y / BLOCK) | 0) * bw;
+      for (let x = 0; x < w; x++) a[o + ((x / BLOCK) | 0)] += count[y * w + x];
+    }
+    for (let k = 0; k < this.p.depthReach; k++) {
+      b.set(a);
+      for (let j = 0, i = 0; j < bh; j++)
+        for (let q = 0; q < bw; q++, i++) {
+          if (right[i] > 0) { const m = (a[i + 1] - a[i]) * right[i]; b[i] += m; b[i + 1] -= m; }
+          if (down[i] > 0) { const m = (a[i + bw] - a[i]) * down[i]; b[i] += m; b[i + bw] -= m; }
+        }
+      const s = a; a = b; b = s;
+    }
+    to.set(a);
+  }
+
+  /** How freely one block opens into the next: the share of straight walks between their middles that no wall or water cuts. */
+  private passages(): void {
+    const { bw, bh, right, down } = this, { solid, gw, gh } = this.terrain;
+    const wet = (x: number, y: number) => x >= gw || y >= gh || solid[y * gw + x] === 1;
+    for (let j = 0; j < bh; j++)
+      for (let i = 0; i < bw; i++) {
+        let r = 0, d = 0;
+        for (let u = 0; u < BLOCK; u++) {
+          let a = 1, b = 1;
+          for (let v = 1; v < BLOCK + 2; v++) {
+            if (wet(i * BLOCK + v, j * BLOCK + u)) a = 0;
+            if (wet(i * BLOCK + u, j * BLOCK + v)) b = 0;
+          }
+          r += a; d += b;
+        }
+        right[j * bw + i] = i + 1 < bw ? (DAMP * r) / BLOCK : 0;
+        down[j * bw + i] = j + 1 < bh ? (DAMP * d) / BLOCK : 0;
       }
-    }
-    const col = this.col;
-    col.fill(0);
-    for (let y = 0; y < R; y++) for (let x = 0; x < w; x++) col[x] += tmp[y * w + x];
-    for (let y = 0; y < h; y++) {
-      const o = y * w, a = (y + R) * w, b = (y - R - 1) * w;
-      if (y + R < h) for (let x = 0; x < w; x++) col[x] += tmp[a + x];
-      if (y > R) for (let x = 0; x < w; x++) col[x] -= tmp[b + x];
-      for (let x = 0; x < w; x++) to[o + x] = col[x] > 0 ? col[x] : 0;
-    }
+    this.passed = this.terrain.version;
   }
 
   private solveFlow(c: number): void {
@@ -560,12 +594,13 @@ export class Sim {
   }
 
   private fight(): void {
-    const { p, x, y, wx, wy, colour, dye, calm, drain, by, byF, friends, pairs, np, n, counts } = this;
+    const { p, x, y, wx, wy, colour, dye, calm, drain, give, by, byF, friends, pairs, np, n, counts } = this;
     drain.fill(0);
+    give.fill(0);
     byF.fill(0);
     friends.fill(0);
     const S2 = p.shoveRange * p.shoveRange, T2 = p.touchRange * p.touchRange;
-    const scale = this.shoveScale, gw = this.terrain.gw, gh = this.terrain.gh, depth = this.depth;
+    const scale = this.shoveScale, bw = this.bw, bh = this.bh, depth = this.depth;
     for (let k = 0; k < np; k += 2) {
       const i = pairs[k], j = pairs[k + 1], ci = colour[i], cj = colour[j];
       if (ci === LOOSE && cj === LOOSE) continue;
@@ -581,9 +616,12 @@ export class Sim {
       } else if (d2 < S2 && d2 > 1e-6) {
         const d = Math.sqrt(d2), nx = ex / d, ny = ey / d;
         // Being locally outnumbered is what being surrounded means: the deeper flock shoves harder here.
-        const mx = ((x[i] + x[j]) * 0.5) | 0, my = ((y[i] + y[j]) * 0.5) | 0;
-        const m = (my < 0 ? 0 : my >= gh ? gh - 1 : my) * gw + (mx < 0 ? 0 : mx >= gw ? gw - 1 : mx);
-        const da = depth[ci][m], db = depth[cj][m], edge = (p.depth * (da - db)) / (da + db + 1);
+        const mx = Math.max(0, Math.min(bw - 1.001, (x[i] + x[j]) * (0.5 / BLOCK) - 0.5)), my = Math.max(0, Math.min(bh - 1.001, (y[i] + y[j]) * (0.5 / BLOCK) - 0.5));
+        const m = (my | 0) * bw + (mx | 0), u1 = mx - (mx | 0), v1 = my - (my | 0), u0 = 1 - u1, v0 = 1 - v1;
+        const A = depth[ci], B = depth[cj];
+        const da = (A[m] * u0 + A[m + 1] * u1) * v0 + (A[m + bw] * u0 + A[m + bw + 1] * u1) * v1;
+        const db = (B[m] * u0 + B[m + 1] * u1) * v0 + (B[m + bw] * u0 + B[m + bw + 1] * u1) * v1;
+        const edge = (p.depth * (da - db)) / (da + db + 0.5);
         let fi = Math.max(p.shoveSide + (edge > 0 ? edge * p.pocket : 0), wx[i] * nx + wy[i] * ny) * (1 + edge);
         let fj = Math.max(p.shoveSide - (edge < 0 ? edge * p.pocket : 0), -(wx[j] * nx + wy[j] * ny)) * (1 - edge);
         const a = counts[ci], b = counts[cj], u = (b - a) / (a + b + 1);
@@ -594,6 +632,7 @@ export class Sim {
         if (this.swimming[i]) fi = 0;
         if (this.swimming[j]) fj = 0;
         drain[j] += fi; drain[i] += fj;
+        give[i] += fi; give[j] += fj;
         if (fi > byF[j]) { byF[j] = fi; by[j] = ci; }
         if (fj > byF[i]) { byF[i] = fj; by[i] = cj; }
       }
@@ -611,7 +650,10 @@ export class Sim {
       this.press[i] += ((f > 1 ? 1 : f) - this.press[i]) * 0.2;
       if (f > 0) {
         calm[i] = 0;
-        dye[i] -= f * p.shoveRate * scale * DT;
+        // Shoving back holds a rival off: an even shove only wears both sheep pale. What is left over turns them.
+        const held = give[i] * p.resist, even = f < held ? f : held, rate = p.shoveRate * scale * DT;
+        if (dye[i] > p.worn) dye[i] = Math.max(p.worn, dye[i] - even * rate);
+        dye[i] -= (f - even) * rate;
         if (dye[i] <= 0) {
           this.events.push({ type: 'turn', x: x[i], y: y[i], colour: by[i], from: c, id: i });
           colour[i] = by[i];
@@ -767,8 +809,9 @@ export class Sim {
 
 /** Neighbour search cell, a little wider than any range used between two sheep. */
 const CELL = 1.4;
-/** How far around a contact counts as its depth. */
-const DEPTH_R = 7;
+/** Side of a block in the coarse grid of flock depths, and how much passes between open blocks per round. */
+export const BLOCK = 4;
+const DAMP = 0.2;
 
 const PHASES: Phase[] = ['gather', 'shove', 'sundown', 'over'];
 const SNAP_MAGIC = 0x44495457;

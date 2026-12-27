@@ -4,7 +4,7 @@ import { polyDist, type Terrain } from '../sim/terrain.ts';
 import { tideWarning } from '../sim/mapdef.ts';
 import { TICK_RATE } from '../sim/params.ts';
 import { Rng } from '../sim/rng.ts';
-import { COLOURS, LOOSE, type RamInput, type Sim } from '../sim/sim.ts';
+import { BLOCK, COLOURS, LOOSE, type RamInput, type Sim } from '../sim/sim.ts';
 
 /**
  * Computer rams. A bot sees the match the way a person does: it glances at the field a few times a second,
@@ -52,9 +52,6 @@ const SKILLS: Skill[] = [
 ];
 
 type Mode = 'gather' | 'wander' | 'head' | 'round' | 'close' | 'snipe' | 'away' | 'trap';
-
-/** Side of a square used for counting sheep. */
-const BLOCK = 4;
 
 const COMPASS = [[1, 0], [0.707, 0.707], [0, 1], [-0.707, 0.707], [-1, 0], [-0.707, -0.707], [0, -1], [0.707, -0.707]];
 
@@ -678,11 +675,15 @@ class Ram implements Bot {
     cost.set(base);
     if (!this.skill.reads) return;
     if (floods && this.warning(sim) < 7) for (let k = 0; k < cost.length; k++) if (floods[k]) cost[k] += 12;
-    const mine = sim.depth[this.me];
+    const mine = sim.depth[this.me], w = this.from.w;
     for (const c of sim.colours) {
       if (c === this.me) continue;
       const d = sim.depth[c];
-      for (let k = 0; k < cost.length; k++) if (choke[k] && d[k] > 40 + mine[k]) cost[k] += 6;
+      for (let k = 0; k < cost.length; k++)
+        if (choke[k]) {
+          const b = ((((k / w) | 0) / BLOCK) | 0) * this.bw + (((k % w) / BLOCK) | 0);
+          if (d[b] > 3 + mine[b]) cost[k] += 6;
+        }
     }
   }
 

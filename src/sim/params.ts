@@ -34,6 +34,10 @@ export const PARAMS = {
   shoveRate: 1.15,
   /** Share of a full shove given by a sheep that is touching but not pushing that way. */
   shoveSide: 0.06,
+  /** How much of a shove is held off by shoving back. At 1 an even front turns nobody. */
+  resist: 0.9,
+  /** An even shove wears a sheep down to this much dye and no further. */
+  worn: 0.3,
   /** How far apart two sheep can be and still shove. */
   shoveRange: 1.25,
   /** Dye regained per second per friend packed around a sheep, once nobody has shoved it for a moment. */
@@ -45,6 +49,8 @@ export const PARAMS = {
   turnDye: 0.3,
   /** How much the flock that is deeper right here out-shoves the thinner one. A straight front is even; a pocket melts. */
   depth: 0.6,
+  /** Rounds of spreading when depth is measured: 8 looks about 12 units round. Walls block it, gates let a little by. */
+  depthReach: 8,
   /** Extra sideways shove for the deeper flock, so the last of a pocket does not linger. */
   pocket: 0.8,
   /** Small flocks shove harder. 0 turns it off. */
