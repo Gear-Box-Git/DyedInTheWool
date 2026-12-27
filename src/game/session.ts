@@ -1,4 +1,4 @@
-import { FLOCKS, type GameView, type MatchConfig, type RamInput, type Sim, type SoundBoard } from '../contracts.ts';
+import { FLOCKS, type GameView, type Lead, type MatchConfig, type RamInput, type Sim, type SoundBoard } from '../contracts.ts';
 import { droveGoalText, droveStars, judgeDrove, type DroveLevel, type DroveVerdict } from '../drove/levels.ts';
 import { MAPS } from '../maps.ts';
 import { createSoundBoard } from '../audio/board.ts';
@@ -36,6 +36,9 @@ export interface OnlineMatchLike {
   readonly endText: string;
   /** Once per drawn frame. Returns how far we are into the next tick. */
   advance(): number;
+  /** Where the local ram will be when the next stick takes effect, and where to draw it so that it answers at once. */
+  foresee?(): { x: number; y: number };
+  lead?(alpha: number, dt: number): Lead;
 }
 export interface StartOptions {
   level?: DroveLevel;
@@ -152,7 +155,7 @@ export class Stage {
     const mine = config.seats.map((s, i) => (s.driver.kind === 'human' ? i : -1)).filter((i) => i >= 0);
     const device = (i: number): Device => { const d = config.seats[i].driver; return mine.length <= 1 ? 'any' : d.kind === 'human' ? (d.device as Device) : 'any'; };
     let runner: MatchRunner;
-    const read = (seat: number) => input.take(device(seat), runner.sim.rams[seat]);
+    const read = (seat: number) => input.take(device(seat), opts.online?.foresee?.() ?? runner.sim.rams[seat]);
     const source: InputSource = { take: () => config.seats.map((_, i) => (mine.includes(i) ? read(i) : STILL)) };
     runner = opts.online?.runner ?? new MatchRunner(config, source, createBot);
     opts.setRead?.(() => (this.match?.runner === runner && input.active ? read(mine[0]) : STILL));
@@ -160,7 +163,8 @@ export class Stage {
     input.active = true;
     input.toWorld = (x, y) => this.view.toWorld(x, y);
     input.onPause = () => opts.onPause?.();
-    this.view.setMatch(runner.sim, this.viewOpts('match', mine));
+    const net = opts.online;
+    this.view.setMatch(runner.sim, { ...this.viewOpts('match', mine), ...(net?.lead ? { lead: (a: number, dt: number) => net.lead!(a, dt) } : {}) });
     const hud = new Hud({ sim: runner.sim, config, mine, input, toScreen: (x, y) => this.view.toScreen(x, y), onPause: () => opts.onPause?.(), ...(opts.level ? { goal: droveGoalText(opts.level) } : {}) });
     hud.el.classList.toggle('patterns', this.settings.patterns);
     this.root.append(hud.el);

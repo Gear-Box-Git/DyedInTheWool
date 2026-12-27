@@ -17,6 +17,6 @@ export function pauseScreen(app: App, o: PauseOptions): Screen {
           item('Carry on', o.resume, true),
           o.online ? null : item('Start again', () => app.again()),
           item('Settings', () => app.show(settingsScreen(app, () => app.show(pauseScreen(app, o)))) ),
-          item(o.online ? 'Leave the match' : o.drove ? 'Back to the road' : 'Give up the hill', () => app.leave())))),
+          item(o.online ? (app.lobby.isHost ? 'End it for everyone' : 'Leave the match') : o.drove ? 'Back to the road' : 'Give up the hill', () => app.leave(false))))),
   };
 }

@@ -30,16 +30,19 @@ export class MatchRunner {
     this.bots = config.seats.map((s, i) => (s.driver.kind === 'bot' ? makeBot(config, i) : null));
   }
 
-  /** Run as many ticks as `dt` real seconds call for. Returns how far we are into the next one, 0 to 1. */
-  advance(dt: number): number {
+  /**
+   * Run as many ticks as `dt` real seconds call for. Returns how far we are into the next one, 0 to 1.
+   * `most` is how many ticks may be made up at once, `keep` how many are still owed after waiting on the network.
+   */
+  advance(dt: number, most = 6, keep = 1): number {
     if (this.paused) return this.acc / DT;
     // After a long stall, carry on from here rather than racing to catch up.
-    this.acc = Math.min(this.acc + dt, DT * 6);
+    this.acc = Math.min(this.acc + dt, DT * most);
     this.waiting = false;
     while (this.acc >= DT && this.sim.phase !== 'over') {
       if (!this.tickOnce()) {
         this.waiting = true;
-        this.acc = Math.min(this.acc, DT);
+        this.acc = Math.min(this.acc, DT * keep);
         break;
       }
       this.acc -= DT;

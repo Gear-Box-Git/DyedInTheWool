@@ -3,6 +3,8 @@ import type { BotLevel, MatchConfig, Seat } from '../contracts.ts';
 import { MAPS } from '../maps.ts';
 import type { MakeBot } from './lockstep.ts';
 import { MatchRunner } from '../game/runner.ts';
+import { PARAMS } from '../sim/params.ts';
+import { QUICK } from '../ui/plan.ts';
 import { MAX_SEATS, deflate, inflate } from './wire.ts';
 
 // ---- codes, names, links -----------------------------------------------------------------------------------
@@ -155,12 +157,18 @@ export function readStart(v: unknown): Start | null {
   return { round: s.round, map: s.map as string, seconds: s.seconds, seed: s.seed, level: s.level as BotLevel, countdown: s.countdown, seats };
 }
 
+/** How long the three acts last. The two lengths in the menus are the very same as in a match on one machine. */
+export function actsOf(seconds: number): Pick<MatchConfig, 'params'> {
+  if (seconds === PARAMS.matchSeconds) return {};
+  if (seconds === QUICK.matchSeconds) return { params: { ...QUICK } };
+  const act = Math.min(PARAMS.gatherSeconds, Math.round(seconds / 5));
+  return { params: { matchSeconds: seconds, gatherSeconds: act, sundownSeconds: act } };
+}
+
 export function configOf(s: Start, me: number, device: string): MatchConfig {
-  // Short matches keep the same three acts, only shorter.
-  const act = Math.min(60, Math.round(s.seconds / 5));
   return {
     map: MAPS.find((m) => m.id === s.map)!, seed: s.seed,
-    params: { matchSeconds: s.seconds, gatherSeconds: act, sundownSeconds: act },
+    ...actsOf(s.seconds),
     seats: s.seats.map((q): Seat => ({
       colour: q.colour, spawn: q.spawn, name: q.name,
       driver: q.who === -1 ? { kind: 'bot', level: s.level } : q.who === me ? { kind: 'human', device } : { kind: 'remote', peer: String(q.who) },
@@ -171,15 +179,15 @@ export function configOf(s: Start, me: number, device: string): MatchConfig {
 // ---- same game? ------------------------------------------------------------------------------------------------
 
 /**
- * A fingerprint of the rules, the maps and the computer rams, got by playing a second or two of a small match. Two
+ * A fingerprint of the rules, the maps and the computer rams, got by playing a small match of a few seconds. Two
  * copies of the game that differ in any of them would drift apart within a minute, so they are told so at the door.
  */
 export function gamePrint(makeBot: MakeBot): string {
   let h = 7;
-  for (const c of JSON.stringify(MAPS)) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0;
+  for (const c of JSON.stringify([MAPS, PARAMS, QUICK])) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0;
   const seats = [0, 1, 2, 3].map((i): Seat => ({ colour: i, spawn: i, name: '', driver: { kind: 'bot', level: i as BotLevel } }));
-  const run = new MatchRunner({ map: MAPS[0], seats, seed: 11, loose: 150, start: 30 }, { take: () => [] }, makeBot);
-  for (let i = 0; i < 45; i++) run.tickOnce();
+  const run = new MatchRunner({ map: MAPS[0], seats, seed: 11, loose: 150, start: 30, params: { matchSeconds: 4, gatherSeconds: 1, sundownSeconds: 1 } }, { take: () => [] }, makeBot);
+  while (run.sim.phase !== 'over') run.tickOnce();
   return (h >>> 0).toString(36) + '-' + run.sim.hash().toString(36);
 }
 
@@ -202,7 +210,7 @@ export async function sealLetter(l: Letter): Promise<string> {
 }
 /** Finds the letter in whatever was pasted, line breaks, greetings and all. */
 export async function openLetter(text: string): Promise<Letter | null> {
-  const m = /DITW1([oa])([A-Za-z0-9_-]{20,20000})\./.exec(text.slice(0, 50000).replace(/\s+/g, ''));
+  const m = /DITW1([oa])([A-Za-z0-9_-]{20,20000})\./.exec(text.slice(0, 50000).replace(/[\s>]+/g, ''));
   if (!m) return null;
   try {
     const raw = Uint8Array.from(atob(m[2].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));

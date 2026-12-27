@@ -2,7 +2,7 @@
 import type { RamInput } from '../contracts.ts';
 
 /** Raise this whenever packets or lobby messages change shape. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const MAX_SEATS = 4;
 /** Most ticks in one packet, which keeps it well under one network packet's worth. */
 export const MAX_BATCH = 60;

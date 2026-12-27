@@ -23,9 +23,12 @@ import { MAX_SEATS, PROTOCOL } from './wire.ts';
 /** Where a friend can open the game if this copy runs from a file on disk. */
 export const HOME = 'https://gear-box-git.github.io/DyedInTheWool/';
 const COUNTDOWN = 3000;
-const BROKER_DOWN = 'The room code service is not answering, so there is no code. You can still invite a friend by sending them a message yourself.';
+const BROKER_DOWN = 'No code today: the service that hands them out is not answering. Use “Invite by text instead”, or go back and try again in a minute.';
 const OLD = 'You two have different versions of the game. Both reload the page, or fetch the newest file, and try again.';
-const NO_ROAD = 'The two of you found each other, but your networks will not allow a direct line. Another network, such as a phone hotspot, often helps.';
+const NO_ROAD = 'The two of you found each other, but your networks will not allow a direct line. If one of you switches network, say from wifi to mobile data, it often works.';
+const NO_RTC = 'This browser cannot talk straight to another one, and online play needs that. Try an up to date Chrome, Edge, Firefox or Safari.';
+const LINE_GONE = 'The line to the host is gone. Check your connection, then join again with the same code.';
+const NO_CODE = 'That is not a room code. A code is five letters without vowels, such as BKRTW.';
 
 export type LobbyStatus = 'idle' | 'opening' | 'joining' | 'lobby' | 'playing';
 export interface LobbyState {
@@ -83,6 +86,12 @@ export class Lobby {
   private ticker: Ticker | null = null;
   private round = 0;
   private lastShare = 0;
+  /** The others have not been told about the latest change yet. */
+  private untold = false;
+  /** Rematch was pressed: start as soon as everyone is ready (host), or say ready (guest). */
+  private eager = false;
+  /** Guest: has asked for a match. A start signal out of the blue is ignored. */
+  private willing = false;
   // Host.
   private members = new Map<number, Member>();
   private nextId = 1;
@@ -180,7 +189,7 @@ export class Lobby {
   /** Enter somebody's room. Settles when inside, or when it has failed (state.error). */
   async join(code: string, name: string): Promise<void> {
     const tidy = readCode(code), era = this.begin('guest', name, 'joining');
-    if (!tidy) { this.fail('That is not a room code. It should be five letters, such as BKRTW.'); return; }
+    if (!tidy) { this.fail(NO_CODE); return; }
     this.code = tidy;
     this.notice = 'Looking for the room.';
     this.changed();
@@ -190,7 +199,7 @@ export class Lobby {
     const got = await this.reach('ditw-g-' + Math.random().toString(36).slice(2, 12), (n) => {
       if (n.src !== host || this.up?.link.open) return;
       const p = obj(n.payload);
-      if (n.type === 'EXPIRE') this.fail('Nobody answers to that code. Check the letters, or ask if the room is still open.');
+      if (n.type === 'EXPIRE') this.fail('Nobody answers to that code. Check the letters, or ask your friend whether the room is still open.');
       else if (n.type === 'ANSWER' && p?.connectionId === line) {
         const sdp = obj(p.sdp)?.sdp;
         if (typeof sdp !== 'string' || link.pc.signalingState !== 'have-local-offer') return;
@@ -201,7 +210,7 @@ export class Lobby {
     });
     if (era !== this.era) return;
     if (got !== 'ready') {
-      this.fail('The room code service is not answering. Ask your friend to send you an invitation text instead.');
+      this.fail('The service that looks up codes is not answering. Try again in a minute, or ask your friend for an invitation text and paste it below.');
       return;
     }
     // The host can only place a candidate once it has the offer, so none may go out before it.
@@ -216,7 +225,7 @@ export class Lobby {
       early.forEach(pass);
       early = null;
     } catch {
-      if (era === this.era) this.fail('This browser cannot open a direct line. Online play needs WebRTC.');
+      if (era === this.era) this.fail(NO_RTC);
     }
     await done;
   }
@@ -225,7 +234,7 @@ export class Lobby {
   private greet(link: RtcLink, era: number, ms: number): Promise<void> {
     return new Promise((ok) => {
       const conn = new Conn(link), stop = this.on('change', () => { if (this.era !== era || this.status !== 'joining') { stop(); clearTimeout(t); ok(); } });
-      const t = setTimeout(() => { if (this.era === era && this.status === 'joining') this.fail(link.pc.remoteDescription ? NO_ROAD : 'The room does not answer. Is the host still there?'); }, ms);
+      const t = setTimeout(() => { if (this.era === era && this.status === 'joining') this.fail(link.pc.remoteDescription ? NO_ROAD : 'The room does not answer. Ask your friend whether it is still open, then try again.'); }, ms);
       link.onOpen = () => {
         if (this.era !== era) { link.close(); return; }
         this.up = conn;
@@ -237,7 +246,7 @@ export class Lobby {
         if (this.era !== era) return;
         const was = this.status;
         this.match?.lockstep.hostLeft();
-        this.fail(was === 'joining' ? NO_ROAD : 'The line to the host is gone.');
+        this.fail(was === 'joining' ? NO_ROAD : LINE_GONE);
       };
     });
   }
@@ -278,6 +287,7 @@ export class Lobby {
     this.code = this.notice = this.error = '';
     this.me = -1;
     this.players = [];
+    this.eager = this.willing = this.untold = false;
   }
 
   // ---- invites without any server ------------------------------------------------------------------------------
@@ -302,7 +312,7 @@ export class Lobby {
       this.changed();
       return await sealLetter({ kind: 'o', v: PROTOCOL, print: this.print, id, sdp });
     } catch {
-      this.error = 'This browser cannot open a direct line. Online play needs WebRTC.';
+      this.error = NO_RTC;
       this.changed();
       return null;
     }
@@ -447,10 +457,15 @@ export class Lobby {
   }
   /** Host: tell everyone how the room looks now. */
   private share(): void {
+    this.untold = true;
+    if (performance.now() - this.lastShare > 80) this.tellAll();
+    this.changed();
+  }
+  private tellAll(): void {
+    this.untold = false;
     this.lastShare = performance.now();
     const s = JSON.stringify({ t: 'room', players: this.players, settings: this.settings, notice: this.notice });
     for (const m of this.members.values()) m.conn.text(s);
-    this.changed();
   }
 
   // ---- what players can do ------------------------------------------------------------------------------------------
@@ -467,7 +482,13 @@ export class Lobby {
   /** Nothing happens if somebody else has that colour. In a team match 0 and 1 are the teams, two rams each at most. */
   setColour(colour: number): void { this.tell({ colour }); }
   /** For guests. The host is ready by definition. */
-  setReady(ready: boolean): void { this.tell({ ready }); }
+  setReady(ready: boolean): void { this.willing = ready; this.tell({ ready }); }
+  /** After a match: back to the room, and on to the next one as soon as everybody wants it. */
+  rematch(): void {
+    this.closeMatch();
+    if (this.role === 'guest') this.setReady(true);
+    else { this.eager = true; this.changed(); }
+  }
   /** Is this colour free for me? */
   canWear(colour: number): boolean { return free(this.players, this.settings.mode, this.me, colour); }
 
@@ -475,6 +496,7 @@ export class Lobby {
   set(change: Partial<Settings>): void {
     const s = readSettings({ ...this.settings, ...change });
     if (this.role !== 'host' || !s) return;
+    this.eager = false;
     this.settings = s;
     settle(this.players, s.mode);
     this.share();
@@ -499,6 +521,7 @@ export class Lobby {
   /** Host: begin, or begin again after a match. Everybody gets a 'match' event with a three second countdown. */
   start(): boolean {
     if (this.role !== 'host' || this.obstacle()) return false;
+    this.eager = false;
     this.round = (this.round + 1) & 255;
     const s = plan(this.players, this.settings, this.round, 1 + Math.floor(Math.random() * 0x7ffffffe), COUNTDOWN) as Start;
     const wires = new Map<number, Wire>();
@@ -554,15 +577,15 @@ export class Lobby {
     if (m.t === 'in' && typeof m.id === 'number' && this.me < 0) this.me = m.id;
     else if (m.t === 'no') {
       const why: Record<string, string> = {
-        version: OLD, full: 'That room is full. Four rams is the limit.', busy: 'They are in the middle of a match. Try again when it is over.',
-        kicked: 'The host has shown you out.', silent: 'Your line was silent for too long. A computer ram has your flock now.',
+        version: OLD, full: 'That room is full. Four rams is the limit, so somebody has to leave first.', busy: 'They are in the middle of a match. Try again when it is over.',
+        kicked: 'The host has shown you out of the room.', silent: 'Your line was silent for too long. A computer ram has your flock now. You can join again with the same code after this match.',
       };
       const text = why[String(m.why)] ?? 'The host would not let you in.';
       this.match?.stop(text);
       this.fail(text);
     } else if (m.t === 'bye') {
       this.match?.lockstep.hostLeft();
-      this.fail('The host has closed the room.');
+      this.fail('The host has closed the room. Ask for a new link if you want to go on.');
     } else if (this.me < 0) return;
     else if (m.t === 'room') {
       const players = readPlayers(m.players), settings = readSettings(m.settings);
@@ -578,9 +601,12 @@ export class Lobby {
       this.changed();
     } else if (m.t === 'start') {
       const start = readStart(m);
-      if (start && this.up && start.seats.some((q) => q.who === this.me)) this.play(start, new Map([[0, this.up]]));
+      // Building a field is hard work, so nobody may order one who was not asked to.
+      if (!start || !this.up || !this.willing || !start.seats.some((q) => q.who === this.me)) return;
+      this.willing = false;
+      this.play(start, new Map([[0, this.up]]));
     } else if (m.t === 'stop') {
-      this.match?.stop('The host has ended the match.');
+      this.match?.stop('The host has ended the match for everyone.');
       this.changed();
     }
   }
@@ -593,6 +619,8 @@ export class Lobby {
     const was = this.match?.over;
     this.match?.pump();
     if (this.match && !was && this.match.over) this.changed();
+    if (this.role === 'host' && this.eager && this.status === 'lobby' && !this.obstacle()) this.start();
+    if (this.untold && now - this.lastShare > 80) this.tellAll();
     if (this.role === 'host' && now - this.lastShare > 2000 && this.members.size) {
       let news = false;
       for (const m of this.members.values()) {
@@ -604,7 +632,7 @@ export class Lobby {
       if (news && this.status === 'lobby') this.share();
       else this.lastShare = now;
     }
-    if (this.up && this.status !== 'joining' && now - this.up.heard > 20000) this.fail('The line to the host is gone.');
+    if (this.up && this.status !== 'joining' && now - this.up.heard > 20000) { this.match?.lockstep.hostLeft(); this.fail(LINE_GONE); }
   }
 }
 

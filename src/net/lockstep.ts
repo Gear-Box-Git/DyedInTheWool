@@ -25,6 +25,8 @@ const HASH_EVERY = 2 * TICK_RATE;
 /** Wait this long for a player before a computer ram takes over, and this long for a silent host. */
 export const DROP_MS = 8000;
 export const HOST_GONE_MS = 10000;
+/** Building the field for the first time can take a phone a good while. */
+const FIRST_MS = 20000;
 const RESYNC_MS = 25000;
 const MAX_RESYNCS = 40;
 
@@ -54,14 +56,18 @@ export interface LockstepOptions {
   now?: () => number;
 }
 
+/** A place on the road ahead of the local ram. `rang`: the bell went in the step that led here. */
+export interface Spot { x: number; y: number; hx: number; hy: number; rang: boolean }
+
 export type EndReason = 'host-gone' | 'dropped' | 'disagree';
 
 interface Guest {
   wire: Wire;
   /** First tick for which this guest still lacks sticks. */
   need: number;
-  /** When the match began to wait for this guest, or -1. */
+  /** When the match began to wait for this guest, or -1, and at which tick. */
   stuck: number;
+  stuckTick: number;
   stalls: number;
   heard: number;
   hashes: Map<number, number>;
@@ -104,6 +110,11 @@ export class Lockstep implements InputSource {
   private sim!: Sim;
   private epoch = 0;
   private bell = false;
+  /**
+   * How many ticks this machine tends to be busy at a stretch. A slow one files its sticks that much further ahead, so
+   * that only its own player feels it and the others need not wait.
+   */
+  lag = 0;
   /** Sticks are read as still while the tab is hidden. */
   asleep = false;
 
@@ -126,7 +137,8 @@ export class Lockstep implements InputSource {
   private hostTick = 0;
   private hostTickAt = 0;
   private hostHeard = 0;
-  private snap: { epoch: number; bytes: Uint8Array; got: number } | null = null;
+  private snap: { epoch: number; parts: Uint8Array[]; total: number; got: number } | null = null;
+  private unpacking = false;
   private pending: { epoch: number; bytes: Uint8Array } | null = null;
 
   constructor(o: LockstepOptions) {
@@ -147,7 +159,7 @@ export class Lockstep implements InputSource {
     const t = this.now();
     if (o.host) {
       for (const [seat, wire] of o.wires)
-        this.guests.set(seat, { wire, need: 0, stuck: -1, stalls: 0, heard: t, hashes: new Map(), restoring: false });
+        this.guests.set(seat, { wire, need: 0, stuck: -1, stuckTick: -1, stalls: 0, heard: t, hashes: new Map(), restoring: false });
     } else this.up = [...o.wires.values()][0];
     this.hostHeard = this.hostTickAt = t;
     if (o.host) this.tune(t, true);
@@ -198,7 +210,7 @@ export class Lockstep implements InputSource {
 
     // Read the stick once per tick and file it under a later one.
     const q = this.asleep ? STILL : this.o.read();
-    const last = t + this.delay;
+    const last = t + this.delay + this.lag;
     if (q.bell) this.bell = true;
     if (this.have[this.seat] <= last) {
       const v = packInput({ x: q.x, y: q.y, bell: this.bell });
@@ -240,17 +252,29 @@ export class Lockstep implements InputSource {
    * Where the local ram will be once every stick already in the pipe has been played. Nothing but the ground
    * stops a ram, so this is exact, and drawing the ram here makes it answer at once.
    */
-  foresee(): { x: number; y: number; hx: number; hy: number } {
-    const { sim, seat } = this, r = { ...sim.rams[seat] };
-    for (let k = sim.tick; k < this.have[seat]; k++) sim.stepRam(r, unpackInput(this.stick(seat, k)));
-    return { x: r.x, y: r.y, hx: r.hx, hy: r.hy };
+  foresee(): Spot {
+    const p = this.path();
+    return p[p.length - 1];
+  }
+  /** The same, step by step: where the ram is now, then where it will be after each tick whose stick is known. */
+  path(): Spot[] {
+    const { sim, seat } = this, r = { ...sim.rams[seat] }, out: Spot[] = [{ x: r.x, y: r.y, hx: r.hx, hy: r.hy, rang: false }];
+    for (let k = sim.tick; k < this.have[seat]; k++) {
+      const rang = sim.stepRam(r, unpackInput(this.stick(seat, k)));
+      out.push({ x: r.x, y: r.y, hx: r.hx, hy: r.hy, rang });
+    }
+    return out;
   }
 
+  /** How many ticks the host is ahead of this machine, as far as can be told. 0 on the host. */
+  get behind(): number {
+    if (this.host || !this.sim || !this.running) return 0;
+    const since = Math.min(3, (this.now() - this.hostTickAt + this.up!.rtt / 2) / TICK_MS);
+    return this.hostTick + since - this.sim.tick;
+  }
   /** How fast this machine should run to stay level with the host. 1 is normal. */
   get pace(): number {
-    if (this.host || !this.sim || !this.running) return 1;
-    const since = Math.min(3, (this.now() - this.hostTickAt + this.up!.rtt / 2) / TICK_MS);
-    const diff = this.hostTick + since - this.sim.tick;
+    const diff = this.behind;
     if (diff > 8) return 3;
     // A little lead or lag is only the packets landing between two ticks.
     return 1 + Math.max(-0.15, Math.min(0.3, diff * 0.06));
@@ -394,15 +418,22 @@ export class Lockstep implements InputSource {
     this.hostHeard = this.now();
     // The wire is reliable and in order, so slices simply follow one another.
     if (!p || p.total > 8e6 || p.epoch === this.epoch) return;
-    if (p.offset === 0) this.snap = { epoch: p.epoch, bytes: new Uint8Array(p.total), got: 0 };
+    if (p.offset === 0) this.snap = { epoch: p.epoch, parts: [], total: p.total, got: 0 };
     const s = this.snap;
-    if (!s || s.epoch !== p.epoch || p.offset !== s.got || s.bytes.length !== p.total || s.got + p.part.length > p.total) return;
+    if (!s || s.epoch !== p.epoch || p.offset !== s.got || s.total !== p.total || s.got + p.part.length > p.total) return;
     this.resyncing = true;
-    s.bytes.set(p.part, s.got);
+    s.parts.push(p.part.slice());
     s.got += p.part.length;
     if (s.got < p.total) return;
     this.snap = null;
-    void inflate(s.bytes, 32e6).then((bytes) => {
+    if (this.unpacking) return;
+    this.unpacking = true;
+    const all = new Uint8Array(s.total);
+    let o = 0;
+    for (const q of s.parts) { all.set(q, o); o += q.length; }
+    // A real one is not a byte longer than this machine's own, give or take a few seconds of history.
+    void inflate(all, this.sim.snapshot().length + 20000).then((bytes) => {
+      this.unpacking = false;
       if (bytes) this.pending = { epoch: s.epoch, bytes };
       else this.end('disagree');
     });
@@ -454,15 +485,16 @@ export class Lockstep implements InputSource {
     if (now - this.lastSend > 45) this.sendAll(now);
     if (!this.running) return;
     if (!this.host) {
-      if (this.sim.phase !== 'over' && now - this.hostHeard > HOST_GONE_MS) this.end('host-gone');
+      if (this.sim.phase !== 'over' && now - this.hostHeard > (this.hostTick < 2 * TICK_RATE ? FIRST_MS : HOST_GONE_MS)) this.end('host-gone');
       return;
     }
     const t = this.sim.tick, over = this.sim.phase === 'over';
     for (const [seat, g] of [...this.guests]) {
       const missing = !over && (this.have[seat] <= t || g.restoring);
       if (!missing) g.stuck = -1;
-      else if (g.stuck < 0) g.stuck = now;
-      const patience = g.restoring && now - g.heard < DROP_MS ? RESYNC_MS : DROP_MS;
+      // A slow machine may be found waiting every single time and yet get on in between.
+      else if (g.stuck < 0 || g.stuckTick !== t) { g.stuck = now; g.stuckTick = t; }
+      const patience = g.restoring && now - g.heard < DROP_MS ? RESYNC_MS : t < 2 * TICK_RATE ? FIRST_MS : DROP_MS;
       // The last test is for a guest who keeps talking but never listens.
       if ((missing && now - g.stuck > patience) || (!over && t - g.need > RING / 2)) {
         this.drop(seat);
