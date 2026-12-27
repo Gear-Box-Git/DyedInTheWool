@@ -109,7 +109,7 @@ input[type='text'] { font: 700 1.15rem/1.2 var(--text); color: var(--ink); backg
 .rams.teams { grid-template-columns: 1fr; } .team { background: var(--c); color: var(--on); padding: .5rem; clip-path: var(--snip); padding-block: .7rem; } .team > div:last-child { display: grid; grid-template-columns: 1fr 1fr; margin-top: .3rem; } .team .ram { clip-path: none; padding: .3rem; }
 .team > .step { background: transparent; color: inherit; font: 400 1.4rem/1 var(--cut); } .team > .step span { font-size: 1.4rem; } .team > .step button { color: inherit; } .team > .step button:hover { background: rgb(255 255 255 / .2); }
 .team .face { grid-template-columns: 3.4rem 1fr; } .team .who small { display: none; }
-.choice { display: flex; gap: .35rem; flex-wrap: wrap; }
+.choice { display: flex; gap: .35rem; flex-wrap: wrap; } .line .choice { flex-wrap: nowrap; } .line .choice button { padding-inline: .9em; }
 
 /* Settings, online door */
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem 3rem; max-width: 66rem; margin: 0 auto; }

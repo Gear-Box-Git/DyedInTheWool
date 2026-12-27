@@ -96,7 +96,7 @@ export class Hud {
 
   /** What the bell does, in words, with the bell itself waving. */
   teachBell(how: string): void {
-    this.lesson = this.note(`${how} to ring your bell. The flock runs for three seconds.`, -1, 9000);
+    this.lesson = this.note(`${how} and your flock runs for three seconds.`, -1, 9000);
     this.el.classList.add('teach');
     this.later(9000, () => this.el.classList.remove('teach'));
   }

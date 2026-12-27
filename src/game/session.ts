@@ -220,7 +220,7 @@ export class Stage {
     const k = sim.counts[r.colour], far = Math.hypot(x / k - r.x, y / k - r.y);
     if (far < 12 && sim.time < 30) return;
     done();
-    m.hud.teachBell({ touch: 'Tap the bell', mouse: 'Click', pad: 'Press any button', keys: 'Press Space' }[this.input.last]);
+    m.hud.teachBell({ touch: 'Tap your bell', mouse: 'Click to ring your bell', pad: 'Press a button to ring your bell', keys: 'Press Space to ring your bell' }[this.input.last]);
   }
   /** Everybody here has lost their whole flock, and there is no way back. */
   private spent(m: Match): boolean {
