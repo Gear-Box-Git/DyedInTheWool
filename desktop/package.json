@@ -1,0 +1,44 @@
+{
+  "name": "dyed-in-the-wool",
+  "productName": "Dyed in the Wool",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dyed in the Wool as a Windows program",
+  "author": "Gear-Box-Git",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "icon": "node icon.cjs",
+    "exe": "node icon.cjs && electron-builder --win portable --x64 --publish never",
+    "play": "node play.cjs out/DyedInTheWool.exe"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "@resvg/resvg-js": "2.6.2",
+    "playwright-core": "1.56.1"
+  },
+  "build": {
+    "appId": "io.github.gearboxgit.dyedinthewool",
+    "directories": {
+      "output": "out",
+      "buildResources": "."
+    },
+    "files": [
+      "main.cjs",
+      {
+        "from": "../dist",
+        "to": "game"
+      }
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "icon": "icon.png"
+    },
+    "portable": {
+      "artifactName": "DyedInTheWool.exe"
+    }
+  }
+}
