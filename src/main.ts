@@ -5,8 +5,11 @@ import type { Sim } from './sim/sim.ts';
 import { App } from './ui/app.ts';
 import { codeFromUrl } from './ui/online.ts';
 import { installFont } from './ui/font.ts';
-import { lobbyModel, type NetLobby } from './ui/netlobby.ts';
+import { lobbyModel } from './ui/netlobby.ts';
 import { createBot } from './game/bots.ts';
+import { Lobby } from './net/index.ts';
+import { MAPS } from './maps.ts';
+import { DROVE } from './drove/levels.ts';
 import { onlineScreen } from './ui/screens/online.ts';
 import { titleScreen } from './ui/screens/title.ts';
 
@@ -15,6 +18,8 @@ declare global {
     /** For automated playtests. */
     __game?: {
       app: App;
+      readonly maps: typeof MAPS;
+      readonly drove: typeof DROVE;
       readonly sim: Sim | null;
       readonly runner: MatchRunner | null;
       start(config: MatchConfig): void;
@@ -23,16 +28,13 @@ declare global {
   }
 }
 
-// Online play is picked up if src/net is there. Once it always is, this can be a plain import of Lobby.
-const net = Object.values(import.meta.glob<{ Lobby: new (o: { makeBot: typeof createBot }) => NetLobby }>('./net/index.ts', { eager: true }))[0];
-
 async function boot(): Promise<void> {
   const root = document.querySelector<HTMLElement>('#app')!;
   await installFont();
   try {
-    const app = new App(root, net ? lobbyModel(new net.Lobby({ makeBot: createBot })) : undefined);
+    const app = new App(root, lobbyModel(new Lobby({ makeBot: createBot })));
     window.__game = {
-      app,
+      app, maps: MAPS, drove: DROVE,
       get sim() { return app.stage.sim; },
       get runner() { return app.stage.runner; },
       start: (config) => app.play({ config: () => config, from: () => titleScreen(app) }),
