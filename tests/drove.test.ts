@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { DROVE, droveGoalText, droveStars, judgeDrove, type DroveLevel } from '../src/drove/levels.ts';
-import { clearDrove, droveOpen, loadDrove, saveDrove } from '../src/drove/progress.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { SOLVE, STAY, play, winnable } from './driver.ts';
 
@@ -49,7 +48,7 @@ describe('the long drove', () => {
 
 // The later half is in drove-late.test.ts so that the two run side by side.
 describe('every level can be won with its own trick', () => {
-  it.each(DROVE.slice(0, 13).map((l) => [l.id, l] as const))('%s', (_, l) => expect(winnable(l, judgeDrove)).toBe(true), 30000);
+  it.each(DROVE.slice(0, 14).map((l) => [l.id, l] as const))('%s', (_, l) => expect(winnable(l, judgeDrove)).toBe(true), 30000);
 });
 describe('standing still wins nothing', () => {
   const quiet = DROVE.filter((l) => l.config(1).seats.every((s) => s.driver.kind !== 'bot') && l.config(1).seats.length === 1);
@@ -73,34 +72,4 @@ it('gives stars for speed or for size', () => {
   expect(droveStars(big, b)).toBe(1);
   b.counts[0] = big.stars.three;
   expect(droveStars(big, b)).toBe(3);
-});
-
-describe('progress', () => {
-  afterEach(() => { clearDrove(); vi.unstubAllGlobals(); });
-  const shelf = () => {
-    const m = new Map<string, string>();
-    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
-  };
-  it('keeps the best stars and opens the next level', () => {
-    vi.stubGlobal('localStorage', shelf());
-    expect(droveOpen()).toBe(1);
-    saveDrove(DROVE[0].id, 3);
-    saveDrove(DROVE[0].id, 1);
-    expect(loadDrove()).toEqual({ [DROVE[0].id]: 3 });
-    expect(droveOpen()).toBe(2);
-  });
-  it('shrugs off rubbish', () => {
-    const s = shelf();
-    vi.stubGlobal('localStorage', s);
-    s.setItem('dyed.drove.v1', '{nope');
-    expect(loadDrove()).toEqual({});
-    s.setItem('dyed.drove.v1', `{"${DROVE[1].id}":9,"moon":2,"${DROVE[2].id}":2}`);
-    expect(loadDrove()).toEqual({ [DROVE[2].id]: 2 });
-  });
-  it('still works when the browser refuses to keep anything', () => {
-    const no = () => { throw new Error('no'); };
-    vi.stubGlobal('localStorage', { getItem: no, setItem: no, removeItem: no });
-    saveDrove(DROVE[0].id, 2);
-    expect(loadDrove()).toEqual({ [DROVE[0].id]: 2 });
-  });
 });

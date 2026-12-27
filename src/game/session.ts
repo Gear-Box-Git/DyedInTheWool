@@ -11,6 +11,7 @@ import { AutoQuality } from './autoquality.ts';
 import { createBot } from './bots.ts';
 import { Input, type Device } from './input.ts';
 import { MatchRunner, STILL, type InputSource } from './runner.ts';
+import { droveHint } from '../drove/words.ts';
 
 export interface MatchResult {
   config: MatchConfig;
@@ -211,7 +212,7 @@ export class Stage {
     const { level } = m.opts;
     if (level) {
       const hint = level.hints?.[m.hinted];
-      if (hint && sim.time >= hint.at) { m.hinted++; m.hud.note(hint.text, -1, 6500); }
+      if (hint && sim.time >= hint.at) { m.hinted++; m.hud.note(droveHint(hint.text, this.input.last), -1, 6500); }
       if (m.ending < 0 && (sim.tick % 6 === 0 || sim.phase === 'over')) {
         const v = judgeDrove(level, sim);
         m.hud.setGoal(v.text, v.progress);

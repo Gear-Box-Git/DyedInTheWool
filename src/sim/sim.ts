@@ -552,6 +552,8 @@ export class Sim {
         x[j] = xj + ex * m; y[j] = yj + ey * m;
       }
       for (const r of this.rams) {
+        // A ram that is out of it stands aside. It used to pin sheep that tried to walk through it.
+        if (this.out[r.colour]) continue;
         const x0 = Math.max(0, ((r.x - p.ramClear) / CELL) | 0), x1 = Math.min(this.cw - 1, ((r.x + p.ramClear) / CELL) | 0);
         const y0 = Math.max(0, ((r.y - p.ramClear) / CELL) | 0), y1 = Math.min(this.ch - 1, ((r.y + p.ramClear) / CELL) | 0);
         for (let cy = y0; cy <= y1; cy++)

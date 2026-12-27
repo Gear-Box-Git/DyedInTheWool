@@ -1,5 +1,6 @@
 /** Simple hands for tests: a path-finding ram, a plain stand-in rival, and one scripted way to win each drove level. */
 import type { BotLevel } from '../src/contracts.ts';
+import { createBot } from '../src/game/bots.ts';
 import type { DroveLevel } from '../src/drove/levels.ts';
 import { FlowField } from '../src/sim/flow.ts';
 import { TICK_RATE } from '../src/sim/params.ts';
@@ -137,7 +138,7 @@ export function standIn(sim: Sim, i: number, level: BotLevel): () => RamInput {
   };
 }
 
-type Script = (h: Hand, t: number) => RamInput;
+export type Script = (h: Hand, t: number) => RamInput;
 const foe = (h: Hand, k = 1) => h.sim.rams[k].colour;
 /** Walk a list of points, moving on when the ram arrives and enough of the flock has caught up. */
 const walk = (pts: XY[], share = 0, bells = false): Script => {
@@ -154,17 +155,17 @@ const weakest = (h: Hand) => h.sim.colours.filter((c) => c !== h.me && h.sim.cou
 
 /** One honest way through each level, using the trick it teaches. */
 export const SOLVE: Record<string, () => Script> = {
-  'first-light': () => walk([[65, 14]]),
+  'first-light': () => (h) => { const p = h.sim.counts[h.me] < 150 && h.strays(); return h.go(p || [58, 13]); },
   strays: () => gather,
   'long-way-round': () => walk([[85, 24]]),
   'in-the-way': () => walk([[81, 27]]),
   'straight-through': () => (h, t) => h.go(t < 9 ? [80, 29] : [56, 29]),
   'close-the-ring': () => wrap,
-  'mind-the-gap': () => (h) => h.guard(foe(h), [41, 32], (x) => x < 58),
+  'mind-the-gap': () => (h) => h.go([55, 32]),
   'catch-your-breath': () => (h) => h.flee(foe(h)),
   'dinner-bell': () => walk([[106, 10], [112, 20], [106, 30], [14, 31], [10, 41], [14, 50], [72, 50]], 0, true),
-  'both-sides': () => (h, t) => h.go(t < 10 ? [103, 30] : [84, 30]),
-  'hold-the-ford': () => (h) => h.guard(foe(h), [34, 29], (x) => x < 48),
+  'both-sides': () => { const round = walk([[84, 49], [101, 40], [101, 20], [80, 10]]); return (h, t) => (t < 17 ? round(h, t) : h.go([82, 29])); },
+  'hold-the-ford': () => (h) => h.go([50, 29]),
   'market-morning': () => (h, t) => (t < 60 ? gather(h, t) : wrap(h, t)),
   'round-the-wood': () => { const round = walk([[58, 8], [96, 12]]); return (h, t) => (t < 14 ? round(h, t) : wrap(h, t)); },
   'before-the-water': () => (h, t) => h.go(t < 26 ? [60, 38] : [99, 25]),
@@ -172,8 +173,55 @@ export const SOLVE: Record<string, () => Script> = {
   'let-them-argue': () => (h, t) => (t < 60 ? gather(h, t) : h.wrap(weakest(h))),
   'small-beginnings': () => (h, t) => (t < 70 ? gather(h, t) : wrap(h, t)),
   'red-sky': () => wrap,
-  'neap-tide': () => (h, t) => (t < 70 ? gather(h, t) : h.wrap(weakest(h))),
-  'the-sea': () => (h, t) => (t < 60 ? gather(h, t) : h.go([92, 40])),
+  'neap-tide': () => (h, t) => (t < 45 && h.sim.loose > 60 ? gather(h, t) : h.wrap(weakest(h))),
+  'the-sea': () => (h, t) => (h.sim.counts[h.me] < 780 ? (t < 50 ? gather(h, t) : h.wrap(weakest(h))) : h.go([88, 40])),
+};
+
+/** A person who has read nothing: walks to the marked ground, else to the nearest white sheep, else straight at a rival. */
+export const naive = (l: DroveLevel): Script => {
+  const g = l.goal;
+  if (g.kind === 'fold') {
+    // Goes there first. If too few came along, wanders off to find some more, then comes back.
+    let there = false;
+    return (h) => {
+      const f = g.fold;
+      if (Math.hypot(f.x - h.ram.x, f.y - h.ram.y) < 3) there = true;
+      const p = there && h.sim.counts[h.me] < g.n * 1.04 ? h.strays() : null;
+      return h.go(p ?? [f.x, f.y]);
+    };
+  }
+  return (h) => {
+    if (h.sim.loose > h.sim.n * 0.06) { const p = h.strays(); if (p) return h.go(p); }
+    let to: XY | null = null, d = 1e9;
+    for (const c of h.sim.colours) if (c !== h.me && h.sim.counts[c] > 0) {
+      const f = h.flock(c), e = Math.hypot(f.x - h.ram.x, f.y - h.ram.y);
+      if (e < d) { d = e; to = [f.x, f.y]; }
+    }
+    return to ? h.go(to) : STAY;
+  };
+};
+/** Put a person between a plan and the stick: a quarter of a second late, a fresh decision every 0.17 s, up to 20 degrees wide. */
+export function human(plan: Script, seed = 1): Script {
+  const late: RamInput[] = [];
+  let k = 0, now = STAY, off = 0, r = seed % 2147483647 || 1, bell = false;
+  const rnd = () => (r = (r * 48271) % 2147483647) / 2147483647;
+  return (h, t) => {
+    const q = plan(h, t);
+    bell ||= q.bell;
+    if (k % 20 === 0) off = (rnd() + rnd() - 1) * 0.35;
+    if (k++ % 5 === 0) {
+      const c = Math.cos(off), s = Math.sin(off);
+      now = { x: Math.round(q.x * c - q.y * s), y: Math.round(q.x * s + q.y * c), bell };
+      bell = false;
+    } else now = { ...now, bell: false };
+    late.push(now);
+    return late.length > 8 ? late.shift()! : STAY;
+  };
+}
+/** The computer rams the game really uses, in the shape `play` wants. */
+export const realBot = (l: DroveLevel, seed: number, colour = 0): typeof standIn => {
+  const c = l.config(seed, colour);
+  return (sim, i) => { const b = createBot(c, i); return () => b.think(sim); };
 };
 
 /** Play a level through. `hands` steers the player; leave it out to stand still. */
@@ -191,7 +239,7 @@ export function play(l: DroveLevel, judge: Judge, hands: Script | null, seed = 1
   return { ...v, sim };
 }
 
-/** The scripts are plain hands, not good ones, so a level with a lively rival gets three goes. */
+/** An imperfect person against the computer rams the game uses. Lively levels get up to four goes. */
 export function winnable(l: DroveLevel, judge: Judge): boolean {
-  return [11, 12, 13].some((seed) => play(l, judge, SOLVE[l.id](), seed).state === 'won');
+  return [12, 7919, 13, 14, 15].some((seed) => play(l, judge, human(SOLVE[l.id](), seed), seed, 0, realBot(l, seed)).state === 'won');
 }
