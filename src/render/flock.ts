@@ -90,12 +90,14 @@ vec3 sheepPoint(vec3 p, vec3 n) {
   p.y -= D.y * (0.58 - 0.035 * sin(uTime * 3.0 + quirk * 30.0));
 
   // Colour.
-  float t = C.y * (0.74 + 0.26 * C.y);
+  // Pale but plainly dyed for most of the way down. Only the last moment before a sheep turns is white.
+  float t = mix(0.62 * smoothstep(-0.03, 0.14, C.y) * step(0.001, C.y), 1.0, C.y * C.y);
   vec3 wool = mix(uDye[4], uDye[flock], t);
   wool *= 0.86 + 0.28 * fract(quirk * 7.31);
   wool += vec3(0.02, 0.012, 0.0) * (fract(quirk * 13.7) - 0.5);
-  float low = 1.0 - smoothstep(0.1, 0.75, p.y);
-  float shade = aPart.z * (1.0 - low * (0.25 + 0.55 * D.w));
+  // In a crowd light only reaches the backs, so every sheep keeps a dark edge of its own.
+  float low = 1.0 - smoothstep(mix(0.1, 0.5, D.w), mix(0.75, 1.02, D.w), p.y / size);
+  float shade = aPart.z * (1.0 - low * (0.25 + 0.5 * D.w)) * (1.0 + 0.1 * D.w);
   vWool = mix(vec3(${HIDE.join(',')}), wool, aPart.w) * shade;
   vMark.w *= t;
   vFlock = float(flock);
@@ -130,7 +132,7 @@ export function sheepGeometry(level: 0 | 1 | 2 | 3): THREE.InstancedBufferGeomet
   const d = DETAIL[level], s = new Shape(4), slim = level === 3 ? 0.95 : 1;
   s.wool(
     {
-      cells: d.body, seed: 3, at: [-0.08, 0.64, 0], size: [0.67 * slim, 0.43 * slim, 0.46 * slim], rough: level === 0 ? 0.06 : 0.09,
+      cells: d.body, seed: 3, at: [-0.08, 0.64, 0], size: [0.62 * slim, 0.43 * slim, 0.46 * slim], rough: level === 0 ? 0.06 : 0.09,
       soft: 0.5, blend: 0.12, tilt: level === 2 ? 0.45 : 0.62, puff: level === 0 ? 0.13 : 0, seam: 0.2,
       // Fuller behind than in front, and flatter underneath.
       bend: ([x, y, z]) => { const w = 1 - 0.1 * x - 0.06 * x * x; return [x, y < 0 ? y * 0.9 : y * w, z * w]; },
@@ -189,6 +191,8 @@ export class FlockLayer implements Layer {
   private readonly size: Float32Array;
   private time = 0;
   private budget = 0;
+  /** Ticks since the last drawn frame. */
+  private behind = 0;
 
   private readonly camera = { ready: false, m: new THREE.Matrix4(), persp: true, px: 1 };
   private near = 60;
@@ -219,7 +223,7 @@ export class FlockLayer implements Layer {
       d[o + 4] = sim.quirk[i] * 31;
       this.lx[i] = sim.x[i]; this.ly[i] = sim.y[i];
       this.dye[i] = sim.dye[i];
-      this.size[i] = 0.93 + ((sim.quirk[i] * 17.3) % 1) * 0.17;
+      this.size[i] = 0.88 + ((sim.quirk[i] * 17.3) % 1) * 0.22;
     }
 
     const wool = this.woolMaterial(), bare = new THREE.MeshBasicMaterial();
@@ -337,6 +341,8 @@ export class FlockLayer implements Layer {
   }
 
   onTick(sim: Sim): void {
+    // Nobody has been watching for a while (a hidden tab, or a skip): do not save up puffs and waves for later.
+    if (++this.behind > ASLEEP) { this.rams.onTick(sim, true); return; }
     const calmDown = this.opts.reducedMotion;
     let turns = 0;
     for (const e of sim.events) if (e.type === 'turn' || e.type === 'join') turns++;
@@ -366,12 +372,29 @@ export class FlockLayer implements Layer {
   }
 
   update(alpha: number, dt: number): void {
+    if (this.behind > ASLEEP) this.wake();
+    this.behind = 0;
     this.time += dt;
     this.uniforms.uTime.value = this.time;
     this.rams.update(alpha, dt, this.time);
     this.write(alpha, dt);
     this.tex.needsUpdate = true;
     this.effects.update(dt);
+  }
+
+  /** Carry on from how things stand now, instead of sliding there from where they were last seen. */
+  private wake(): void {
+    const { sim, data: d } = this;
+    this.effects.clear();
+    for (let i = 0; i < sim.n; i++) {
+      const o = i * 16, v = Math.hypot(sim.vx[i], sim.vy[i]);
+      this.lx[i] = sim.x[i]; this.ly[i] = sim.y[i];
+      this.sx[i] = sim.vx[i]; this.sy[i] = sim.vy[i];
+      if (v > 0.7) { d[o + 2] = sim.vx[i] / v; d[o + 3] = sim.vy[i] / v; }
+      this.dye[i] = sim.colour[i] === LOOSE ? 0 : sim.dye[i];
+      this.popAge[i] = 9;
+      d[o + 13] = sim.swimming[i];
+    }
   }
 
   /** The only per-sheep work done outside the graphics card. */
@@ -490,6 +513,8 @@ export class FlockLayer implements Layer {
     this.effects.dispose();
   }
 }
+/** More ticks than this without a picture and it is not worth catching up smoothly. */
+const ASLEEP = 12;
 const DUST: [number, number, number] = [0.42, 0.36, 0.2];
 const SPRAY: [number, number, number] = [0.75, 0.88, 0.92];
 

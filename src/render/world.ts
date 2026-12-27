@@ -49,7 +49,8 @@ export function makeWorldLayer(scene: THREE.Scene, sim: Sim, opts: ViewOptions, 
     }
     if (!glass.empty) root.add(new THREE.Mesh(glass.geometry(), lamps));
     if (smoke.length && !opts.reducedMotion) root.add(makeSmoke(smoke, live, q));
-    root.add(...makeTrees(land, rng, q, live, far.trees, SHADOW_REACH));
+    // One at a time: three.js complains when a map has no trees and it is handed nothing.
+    for (const t of makeTrees(land, rng, q, live, far.trees, SHADOW_REACH)) root.add(t);
     if (land.sea) {
       boatAt = [];
       for (let i = 0; i < 40 && boatAt.length < 3; i++) {
