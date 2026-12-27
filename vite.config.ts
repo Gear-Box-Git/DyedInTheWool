@@ -1,0 +1,10 @@
+import { defineConfig } from 'vite';
+import { viteSingleFile } from 'vite-plugin-singlefile';
+
+// The build is one self-contained index.html, so the game can be hosted anywhere or simply double-clicked.
+export default defineConfig({
+  base: './',
+  plugins: [viteSingleFile()],
+  build: { target: 'es2022', assetsInlineLimit: 100_000_000, chunkSizeWarningLimit: 4000 },
+  server: { port: 5180 },
+});

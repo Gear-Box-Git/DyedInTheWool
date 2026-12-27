@@ -1,0 +1,26 @@
+{
+  "name": "dyed-in-the-wool",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "You steer one ram with a bell. Thousands of sheep pour after it like water.",
+  "license": "MIT",
+  "scripts": {
+    "start": "vite --open",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": { "three": "^0.188.0" },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
+    "typescript": "~5.9.0",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}
