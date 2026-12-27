@@ -1,6 +1,5 @@
 import { FLOCKS, type GameView, type MatchConfig, type RamInput, type Sim, type SoundBoard } from '../contracts.ts';
 import { droveGoalText, droveStars, judgeDrove, type DroveLevel, type DroveVerdict } from '../drove/levels.ts';
-import { droveHint } from '../drove/words.ts';
 import { MAPS } from '../maps.ts';
 import { createSoundBoard } from '../audio/board.ts';
 import { createGameView } from '../render/view.ts';
@@ -11,6 +10,7 @@ import type { Settings } from '../ui/settings.ts';
 import { createBot } from './bots.ts';
 import { Input, type Device } from './input.ts';
 import { MatchRunner, STILL, type InputSource } from './runner.ts';
+import { droveHint } from '../drove/words.ts';
 
 export interface MatchResult {
   config: MatchConfig;
