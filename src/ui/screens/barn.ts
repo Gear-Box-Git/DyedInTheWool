@@ -45,7 +45,7 @@ export function barnScreen(app: App): Screen {
       c, h('span', { class: b.winner >= 0 ? `c${b.winner}` : 'c4' }, b.mapName));
   };
   return {
-    back,
+    back, key: 'barn',
     el: page({ title: 'The barn', tone: 'yel', back, class: 'barn' },
       all.length
         ? h('div', { class: 'pegs' }, all.map(peg))
@@ -56,6 +56,7 @@ export function barnScreen(app: App): Screen {
 
 function hungScreen(app: App, b: BlanketData): Screen {
   const back = () => app.go(barnScreen), pic = blanketCanvas(b, false);
+  const save = h('button', { onclick: async () => { save.textContent = (await saveBlanket(b)) ? 'Saved' : 'Could not save it'; } }, 'Save picture');
   const down = h('button', { onclick: () => {
     if (down.dataset.sure) { app.barn.remove(b); back(); return; }
     down.dataset.sure = '1'; down.textContent = 'Really take it down?';
@@ -68,6 +69,6 @@ function hungScreen(app: App, b: BlanketData): Screen {
         h('p', {}, `${b.mapName}, ${day(b.when)}. ${b.winner >= 0 ? `Won by ${FLOCKS[b.winner].name}.` : 'Nobody won.'}`),
         h('div', { class: 'acts' },
           h('button', { class: 'back', 'data-first': true, onclick: back }, 'Back to the barn'),
-          h('button', { onclick: () => void saveBlanket(b) }, 'Save picture'), down))),
+          save, down))),
   };
 }

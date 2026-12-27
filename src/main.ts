@@ -30,6 +30,8 @@ declare global {
 
 async function boot(): Promise<void> {
   const root = document.querySelector<HTMLElement>('#app')!;
+  // Safari takes a pinch for a zoom whatever the page says.
+  for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
   await installFont();
   try {
     const app = new App(root, lobbyModel(new Lobby({ makeBot: createBot })));
