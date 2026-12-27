@@ -586,7 +586,11 @@ export class Sim {
       if (l > top) { ex *= top / l; ey *= top / l; }
       // Tiny shuffles inside a packed flock are swallowed.
       else if (l < 0.012) { ex = 0; ey = 0; }
-      x[i] = px[i] + ex; y[i] = py[i] + ey;
+      // The distance field stops at the edge of the map, so the edge itself has to be firm: a crush would
+      // otherwise squeeze sheep out to where nothing pushes them back.
+      const nx = Math.max(EDGE, Math.min(this.map.w - EDGE, px[i] + ex)), ny = Math.max(EDGE, Math.min(this.map.h - EDGE, py[i] + ey));
+      ex = nx - px[i]; ey = ny - py[i];
+      x[i] = nx; y[i] = ny;
       if (!far[i] && !this.swimming[i] && t.at(x[i], y[i]) < 0 && t.at(px[i], py[i]) > 0) {
         // A crush can squeeze a sheep into a wall. Put it back rather than let it pop out the far side.
         x[i] = px[i]; y[i] = py[i];
@@ -823,6 +827,8 @@ export class Sim {
 
 /** Neighbour search cell, a little wider than any range used between two sheep. */
 const CELL = 1.4;
+/** No sheep's middle gets nearer the edge of the map than this. */
+const EDGE = 0.4;
 /** Side of a block in the coarse grid of flock depths, and how much passes between open blocks per round. */
 export const BLOCK = 4;
 const DAMP = 0.2;
