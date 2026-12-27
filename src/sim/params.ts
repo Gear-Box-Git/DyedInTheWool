@@ -37,18 +37,18 @@ export const PARAMS = {
   /** How far apart two sheep can be and still shove. */
   shoveRange: 1.25,
   /** Dye regained per second per friend packed around a sheep, once nobody has shoved it for a moment. */
-  healPerFriend: 0.08,
+  healPerFriend: 0.09,
   healBase: 0.03,
   healDelay: 0.5,
   /** Dye a sheep starts with when it is first touched, and when it is turned. */
   joinDye: 0.35,
   turnDye: 0.3,
   /** How much the flock that is deeper right here out-shoves the thinner one. A straight front is even; a pocket melts. */
-  depth: 0.7,
+  depth: 0.6,
   /** Extra sideways shove for the deeper flock, so the last of a pocket does not linger. */
   pocket: 0.4,
   /** Small flocks shove harder. 0 turns it off. */
-  underdog: 0.8,
+  underdog: 1,
 
   bellSeconds: 3,
   bellCooldown: 12,

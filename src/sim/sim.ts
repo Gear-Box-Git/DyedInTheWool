@@ -564,9 +564,9 @@ export class Sim {
         let fj = Math.max(p.shoveSide - (edge < 0 ? edge * p.pocket : 0), -(wx[j] * nx + wy[j] * ny)) * (1 - edge);
         const a = counts[ci], b = counts[cj], u = (b - a) / (a + b + 1);
         if (u > 0) fi *= 1 + p.underdog * u; else fj *= 1 - p.underdog * u;
-        // Runners shove weakly, but a glancing blow does less to them too.
-        if (this.running[i]) { fi *= p.bellShove; fj *= p.bellGuard; }
-        if (this.running[j]) { fj *= p.bellShove; fi *= p.bellGuard; }
+        // A runner shoves weakly until it has been stopped and found its feet. A glancing blow does less to it, too.
+        if (this.running[i]) { const g = 1 - this.jam[i]; fi *= 1 - g * (1 - p.bellShove); fj *= 1 - g * (1 - p.bellGuard); }
+        if (this.running[j]) { const g = 1 - this.jam[j]; fj *= 1 - g * (1 - p.bellShove); fi *= 1 - g * (1 - p.bellGuard); }
         if (this.swimming[i]) fi = 0;
         if (this.swimming[j]) fj = 0;
         drain[j] += fi; drain[i] += fj;

@@ -21,38 +21,37 @@ interface Skill {
   slop: number;
   /** Chance that a fight is a walk-through rather than a head-on shove. */
   wrap: number;
-  /** Chance per suitable moment of ringing the bell. */
-  bell: number;
-  /** Backs off when a fight goes badly. */
-  retreats: boolean;
-  /** Reads gates, stragglers and the tide. */
-  reads: boolean;
-  /** Picks fights by weakness, joins other people's fights, and plays the clock. */
-  wily: boolean;
-  /** Waits behind gaps for a bigger rival to squeeze through. */
-  traps: boolean;
-  /** Rings the bell to cross the hill for sheep too, not only to win a race in a fight. */
-  bellGraze: boolean;
   /** Share of its flock it wants behind the rival before it closes the ring. */
   hold: number;
-  apart: number;
-  /** Once flocks touch, feels along the front for the spot to stand where most of the flock shoves straight on. */
-  feels: boolean;
-  keep: number;
-  runHold: number;
-  bellPast: number;
-  bellFlee: number;
   /** How good the odds must look before it picks a fight. */
   need: number;
+  /** How readily it rings the bell to get to a fight first, and how far apart the flocks must still be. */
+  bell: number;
+  apart: number;
+  /** Chance of ringing when it runs away. */
+  bellFlee: number;
+  /** Also rings to cross the hill for loose sheep. */
+  bellGraze: boolean;
+  /** Backs off when a fight goes badly. */
+  retreats: boolean;
+  /** Notices gates, stragglers and the tide. */
+  reads: boolean;
+  /** Once flocks touch, feels along the front for the spot to stand where most of its flock shoves straight on. */
+  feels: boolean;
+  /** Waits behind gaps for a bigger rival to squeeze through. */
+  traps: boolean;
+  /** Picks fights by weakness, joins other people's fights, and plays the clock. */
+  wily: boolean;
 }
+const NONE = { bell: 0, bellFlee: 0, bellGraze: false, apart: 8, hold: 0.28, need: 0.7, retreats: false, reads: false, feels: false, traps: false, wily: false };
 const SKILLS: Skill[] = [
-  { every: 27, pace: 0.62, slop: 6, wrap: 0, bell: 0, retreats: false, reads: false, wily: false, traps: false, bellGraze: false, apart: 6, feels: false, keep: 1.2, runHold: 0.4, bellPast: 0, bellFlee: 0.7, hold: 0.28, need: 0.8 },
-  { every: 16, pace: 0.92, slop: 3, wrap: 0.25, bell: 0.15, retreats: false, reads: false, wily: false, traps: false, bellGraze: false, apart: 6, feels: false, keep: 1.2, runHold: 0.4, bellPast: 0, bellFlee: 0.7, hold: 0.28, need: 0.8 },
-  { every: 11, pace: 1, slop: 1.5, wrap: 0.9, bell: 0.7, retreats: true, reads: true, wily: false, traps: false, bellGraze: false, apart: 6, feels: false, keep: 1.2, runHold: 0.4, bellPast: 0, bellFlee: 0.7, hold: 0.28, need: 0.8 },
-  { every: 8, pace: 1, slop: 0.7, wrap: 1, bell: 1, retreats: true, reads: true, wily: true, traps: true, bellGraze: true, apart: 6, feels: false, keep: 1.2, runHold: 0.4, bellPast: 0, bellFlee: 0.7, hold: 0.34, need: 0.8 },
+  { ...NONE, every: 27, pace: 0.62, slop: 6, wrap: 0 },
+  { ...NONE, every: 16, pace: 0.92, slop: 3, wrap: 0.25, bell: 0.1 },
+  { ...NONE, every: 11, pace: 1, slop: 1.5, wrap: 0.9, bell: 0.7, bellFlee: 0.4, need: 0.8, retreats: true, reads: true },
+  { every: 8, pace: 1, slop: 0.7, wrap: 1, bell: 1, bellFlee: 1, bellGraze: true, apart: 8, hold: 0.4, need: 0.8, retreats: true, reads: true, feels: true, traps: true, wily: true },
 ];
 //DEV
-Object.assign(SKILLS[3], SKILLS[2], JSON.parse(process.env.L3 ?? "{}")); Object.assign(SKILLS[2], JSON.parse(process.env.L2 ?? "{}"));
+Object.assign(SKILLS[3], JSON.parse(process.env.L3 ?? "{}")); Object.assign(SKILLS[2], JSON.parse(process.env.L2 ?? "{}"));
 //END
 
 type Mode = 'gather' | 'wander' | 'head' | 'round' | 'close' | 'snipe' | 'away' | 'trap';
@@ -428,15 +427,14 @@ class Ram implements Bot {
           const k = j * this.bw + i;
           if (b[k] && ((i + 0.5) * BLOCK - f.x) * this.ux + ((j + 0.5) * BLOCK - f.y) * this.uy > f.r * 0.3) behind += b[k];
         }
-      if (age > 1.5 && behind > me.n * this.skill.hold * (r.run > 0 ? this.skill.runHold : 1)) {
+      if (age > 1.5 && behind > me.n * this.skill.hold) {
         this.start('close', 7, sim);
       } else {
         this.aim(sim, f.x + this.ux * out, f.y + this.uy * out);
         const d = this.reach(this.gx, this.gy);
         // Ring to get there first: worth it while most of the flock is still on its way and not yet shoving.
         const ax = f.x - me.x, ay = f.y - me.y, apart = Math.sqrt(ax * ax + ay * ay) - f.r - me.r;
-        if (this.skill.bellPast) { if ((r.x - f.x) * this.ux + (r.y - f.y) * this.uy > this.skill.bellPast * f.r && this.rng.next() < this.skill.bell * 0.5) this.wantBell = true; }
-        else if (d > 14 && apart > this.skill.apart && this.rng.next() < this.skill.bell * 0.4) this.wantBell = true;
+        if (d > 14 && apart > this.skill.apart && this.rng.next() < this.skill.bell * 0.4) this.wantBell = true;
         return;
       }
     }
@@ -500,7 +498,7 @@ class Ram implements Bot {
         const rx = x - front[e], ry = y - front[e + 1], d = Math.sqrt(rx * rx + ry * ry) + 0.5;
         s += front[e + 4] * Math.max(0.06, (rx * front[e + 2] + ry * front[e + 3]) / d);
       }
-      if (q < 0) s *= this.skill.keep;
+      if (q < 0) s *= 1.05;
       s -= weight * 0.004 * this.reach(x, y);
       if (s > bs) { bs = s; bx = x; by = y; }
     }
@@ -548,7 +546,7 @@ class Ram implements Bot {
     if (bi < 0 || bs < (this.sleepy ? 0.02 : 0.12)) return false;
     const x = ((bi % bw) + 0.5) * BLOCK, y = (Math.floor(bi / bw) + 0.5) * BLOCK;
     this.aim(sim, x, y);
-    if (this.skill.bellGraze && me.n > 60 && bs > 0.3 && this.reach(x, y) > 24 && this.threat(me) < 30) this.wantBell = true;
+    if (this.skill.bellGraze && me.n > 60 && this.reach(x, y) > 18 && this.threat(me) < 30) this.wantBell = true;
     return true;
   }
 
