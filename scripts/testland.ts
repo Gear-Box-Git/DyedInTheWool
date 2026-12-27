@@ -4,8 +4,9 @@ import type { MapDef } from '../src/sim/mapdef.ts';
 const blob = (x: number, y: number, rx: number, ry: number, k = 14): [number, number][] =>
   Array.from({ length: k }, (_, i) => [x + rx * Math.cos((i / k) * 6.2832), y + ry * Math.sin((i / k) * 6.2832)]);
 const base = { blurb: '', w: 112, h: 63, loose: 1800, start: 60 };
-/** Plain stand-ins with the shapes the concept asks for. The real maps live in src/maps.ts. */
+/** The real maps under their own ids, and some plain stand-ins with the shapes the concept asks for. */
 export const LAND: Record<string, MapDef> = {
+  ...Object.fromEntries(MAPS.map((m) => [m.id, m])),
   hill: MAPS[0],
   open: { ...base, id: 'open', name: 'Open', base: 'grass', spawns: [[18, 32], [94, 32], [56, 9], [56, 54]] },
   ford: {

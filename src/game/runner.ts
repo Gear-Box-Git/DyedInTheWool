@@ -28,6 +28,7 @@ export class MatchRunner {
     this.source = source;
     this.sim = new Sim({ ...config, rams: config.seats.map((s) => ({ colour: s.colour, spawn: s.spawn })) });
     this.bots = config.seats.map((s, i) => (s.driver.kind === 'bot' ? makeBot(config, i) : null));
+    for (const b of this.bots) b?.ready?.(this.sim);
   }
 
   /** Run as many ticks as `dt` real seconds call for. Returns how far we are into the next one, 0 to 1. */

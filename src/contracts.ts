@@ -44,6 +44,8 @@ export interface MatchConfig {
 
 /** Bots run inside the shared simulation, so they obey the same determinism rules as Sim. */
 export interface Bot {
+  /** Survey the land before the first tick, so that the first tick is no slower than the rest. Optional: think does it if need be. */
+  ready?(sim: Sim): void;
   think(sim: Sim): RamInput;
 }
 

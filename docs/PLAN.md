@@ -23,11 +23,15 @@ and a surrounded flock that fades to white and turns.
    rivals stand costs more, so a flock pours round a rival instead of only leaning on it.
 2. **Liquid.** Each sheep steers down its field, then a few passes push overlapping sheep apart. A sheep that is
    getting nowhere leans instead of sprinting, which lets a packed flock settle.
-3. **Shoving.** Touching rivals drain each other's dye according to how directly each is pushing at the other.
-   A ring wins because everyone in it pushes inwards while the trapped flock is pushing towards its own ram.
+3. **Shoving.** Touching rivals shove according to how directly each is pushing at the other, and the flock that
+   stands deeper just there shoves harder. Walls count: a crowd behind a gate lends nothing to the few in front of it.
+   An even shove only wears both sheep pale. What one side has over the other is what turns them, so a straight front
+   holds, and a ring wins because everyone in it pushes inwards while the trapped flock pushes towards its own ram.
 4. **Healing.** Sheep nobody has shoved for half a second regain dye, faster with friends packed round them.
+5. **The smaller flock** is quicker on its feet, heals faster and shoves harder, so being behind is not being beaten.
 
-`node scripts/lab.ts wrap` runs set-pieces without a browser and draws a contact sheet.
+`node scripts/lab.ts wrap` runs a set-piece without a browser and draws a contact sheet, `lab.ts motion` and
+`lab.ts fights` print measurements, and `lab.ts match` draws two computer rams at it.
 
 ## Order of work
 

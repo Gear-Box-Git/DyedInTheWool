@@ -152,7 +152,7 @@ export const DROVE: DroveLevel[] = [
       walls: [[[56, 0], [54, 14], [57, 28.5]], [[58, 35.5], [60, 48], [58, 63]]],
       trees: [[8, 9], [36, 6], [12, 55], [72, 7], [102, 11], [99, 55]],
     },
-    goal: { kind: 'turn', n: 170 }, stars: ['time', 80, 45],
+    goal: { kind: 'turn', n: 120 }, stars: ['time', 80, 45],
   }),
   level({
     id: 'catch-your-breath', name: 'Catch Your Breath', place: 'Resting Stone',
@@ -170,13 +170,13 @@ export const DROVE: DroveLevel[] = [
     id: 'dinner-bell', name: 'The Dinner Bell', place: 'Long Lane',
     teach: 'Ring the bell and your flock runs at double speed for three seconds.',
     hints: [[1, 'The gate shuts soon. Ring now, and again when the bell is ready.'], [17, 'Ready again. Ring it.']],
-    secs: 38, you: 150,
+    secs: 34, you: 150,
     land: {
       w: 120, h: 60, spawns: four([10, 10]),
       walls: [[[0, 20], [40, 21], [103, 20]], [[17, 41], [70, 40], [120, 41]]],
       trees: [[30, 5], [62, 6], [96, 5], [54, 30], [104, 52], [30, 54]],
     },
-    goal: { kind: 'fold', n: 120, fold: { kind: 'rect', x: 72, y: 50.5, w: 22, h: 15 } }, stars: ['time', 36, 34],
+    goal: { kind: 'fold', n: 120, fold: { kind: 'rect', x: 72, y: 50.5, w: 22, h: 15 } }, stars: ['time', 33, 32],
   }),
   level({
     id: 'both-sides', name: 'Both Sides of the Pond', place: 'Otter Tarn',

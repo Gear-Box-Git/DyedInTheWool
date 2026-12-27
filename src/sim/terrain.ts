@@ -49,6 +49,8 @@ export class Terrain {
   readonly gh: number;
   readonly solid: Uint8Array;
   readonly edge: Float32Array;
+  /** 1 where every edge is so far off that a sheep in this cell need not look. */
+  readonly open: Uint8Array;
   tide = 0;
   /** Bumped whenever the closed cells change. */
   version = 0;
@@ -95,6 +97,7 @@ export class Terrain {
     this.gh = map.h;
     this.solid = new Uint8Array(this.gw * this.gh);
     this.edge = new Float32Array(this.gw * this.gh);
+    this.open = new Uint8Array(this.gw * this.gh);
     this.remask();
   }
 
@@ -108,6 +111,7 @@ export class Terrain {
         if (s !== this.solid[k]) changed = true;
         this.solid[k] = s;
         this.edge[k] = d < 1.5 ? (1.5 - d) / 1.5 : 0;
+        this.open[k] = d > 3.4 ? 1 : 0;
       }
     if (changed) this.version++;
   }
