@@ -5,16 +5,12 @@ import { tideLevel, tideWarning } from '../sim/mapdef.ts';
 import { cap, clock, h, icon, num, say } from './dom.ts';
 import { ORDER } from './knit.ts';
 
-/** Marked ground a drove level asks you to fill. */
-type Fold = { kind: 'circle'; x: number; y: number; r: number } | { kind: 'rect'; x: number; y: number; w: number; h: number };
-
 export interface HudOptions {
   sim: Sim;
   config: MatchConfig;
   /** Seats steered on this machine. */
   mine: number[];
   input: Input;
-  toScreen: (x: number, y: number) => { x: number; y: number };
   onPause: () => void;
   /** Short words for a drove goal. */
   goal?: string;
@@ -40,13 +36,11 @@ export class Hud {
   private readonly goalBar = h('i');
   private readonly bigBell: HTMLButtonElement;
   private readonly stick = h('div', { class: 'stick', hidden: true }, h('i'));
-  private readonly mark: SVGSVGElement;
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private leader = -1;
   private leadSince = 0;
   private said = 0;
   private since = 9;
-  private markAt = '';
 
   constructor(o: HudOptions) {
     this.o = o;
@@ -66,13 +60,9 @@ export class Hud {
       bells.append(el);
     }
     if (o.goal) { this.goal.hidden = false; this.goal.append(h('b', {}, o.goal), h('p', {}, this.goalBar), this.goalText); }
-    this.mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    this.mark.setAttribute('class', 'mark');
-    this.mark.setAttribute('aria-hidden', 'true');
     this.el = h('div', { class: 'hud' },
       h('div', { class: 'top' }, h('div', { class: 'card' }, h('div', {}, this.left, this.right), this.bar), h('div', { class: 'under' }, bells, this.goal, this.tide)),
       this.call, this.notes, this.wait, this.stick, pause, this.bigBell);
-    this.el.prepend(this.mark);
     this.refresh();
   }
 
@@ -185,18 +175,6 @@ export class Hud {
       this.tide.hidden = !s;
       if (s && this.tide.dataset.s !== s) { this.tide.dataset.s = s; this.tide.replaceChildren(icon('tide'), s); }
     }
-    this.drawMark();
-  }
-
-  /** A chalk line round the ground a level asks you to fill. */
-  private drawMark(): void {
-    const f = (this.o.sim.map as { fold?: Fold }).fold;
-    if (!f) return;
-    const pts: [number, number][] = [];
-    if (f.kind === 'circle') for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2; pts.push([f.x + Math.cos(a) * f.r, f.y + Math.sin(a) * f.r]); }
-    else pts.push([f.x - f.w / 2, f.y - f.h / 2], [f.x + f.w / 2, f.y - f.h / 2], [f.x + f.w / 2, f.y + f.h / 2], [f.x - f.w / 2, f.y + f.h / 2]);
-    const d = pts.map(([x, y]) => { const p = this.o.toScreen(x, y); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join(' ');
-    if (d !== this.markAt) { this.markAt = d; this.mark.innerHTML = `<polygon points="${d}"/>`; }
   }
 
   dispose(): void {

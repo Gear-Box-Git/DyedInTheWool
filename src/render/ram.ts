@@ -324,6 +324,8 @@ export class Rams {
   readonly places: number[] = [];
   /** Rams grow a little when the whole field is small on screen. */
   private big = 1;
+  /** Which way the camera faces, so flags are seen from the front. */
+  turn = 0;
 
   constructor(scene: THREE.Scene, sim: Sim, opts: ViewOptions, effects: Effects) {
     this.scene = scene; this.sim = sim; this.effects = effects; this.calm = !!opts.reducedMotion;
@@ -448,7 +450,7 @@ export class Rams {
       a.out += ((a.gone ? 1 : 0) - a.out) * k(2);
       a.flag.root.position.set(x - a.hx * 0.45, 2.15 * this.big + Math.abs(Math.sin(a.step)) * 0.12 * a.gait, y - a.hy * 0.45);
       a.flag.root.scale.setScalar(loud * (1 - 0.2 * a.out));
-      a.flag.root.rotation.set(0, Math.sin(time * 0.5 + i) * 0.13, -0.05 - a.vx * 0.012);
+      a.flag.root.rotation.set(0, this.turn + Math.sin(time * 0.5 + i) * 0.13, -0.05 - (a.vx * Math.cos(this.turn) - a.vy * Math.sin(this.turn)) * 0.012);
       a.flag.update(time + i * 3, Math.min(1, 0.25 + speed / 11), a.out * 0.6);
 
       const whole = sim.p.bellSeconds + sim.p.bellCooldown, fill = r.cool <= 0 ? 1 : 1 - r.cool / whole;
@@ -460,7 +462,7 @@ export class Rams {
       u.uFade.value = 1 - 0.6 * a.out;
       u.uLoud.value = Math.sqrt(loud);
       const grow = Math.min(1.35, Math.sqrt(loud)) * (1 + (this.calm ? 0 : 0.12 * ring * Math.sin(a.rung * 14) + 0.1 * Math.exp(-a.ready * 5)));
-      for (const q of [a.ring, a.ghost]) { q.position.x = x; q.position.z = y; q.scale.set(grow, 1, grow); }
+      for (const q of [a.ring, a.ghost]) { q.position.x = x; q.position.z = y; q.rotation.y = this.turn; q.scale.set(grow, 1, grow); }
       a.blob.position.x = x; a.blob.position.z = y; a.blob.rotation.y = m.root.rotation.y;
     });
   }

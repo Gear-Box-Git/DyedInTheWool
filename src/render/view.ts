@@ -4,7 +4,7 @@ import { DT } from '../sim/params.ts';
 import { makeFlockLayer } from './flock.ts';
 import { makeLive } from './ground.ts';
 import type { Layer } from './layers.ts';
-import { LightRig, type Mood } from './light.ts';
+import { LightRig } from './light.ts';
 import { makeWorldLayer, SHADOW_REACH } from './world.ts';
 
 const LEVELS: Record<Quality, { ratio: number; pixels: number; shadow: number; soft: number }> = {
@@ -25,9 +25,6 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   }`,
 );
 
-/** CSS pixels kept free at the top for the score bar. */
-const barHeight = (h: number) => Math.min(64, h * 0.09);
-
 const clamp = (a: number, b: number, x: number) => Math.max(a, Math.min(b, x));
 const ease = (t: number) => t * t * (3 - 2 * t);
 
@@ -45,7 +42,9 @@ export function createGameView(canvas: HTMLCanvasElement, quality: Quality): Gam
 
   let q = quality, width = Math.max(1, canvas.clientWidth || 960), height = Math.max(1, canvas.clientHeight || 540), dpr = 1;
   let sim: Sim | null = null, opts: ViewOptions = {}, rig: LightRig | null = null, layers: Layer[] = [];
-  let lost = false, drift = 0;
+  let lost = false, drift = 0, covered = 0, turned = false;
+  /** CSS pixels kept free at the top for the score card. */
+  const barTop = () => Math.min(height * 0.3, covered || Math.min(64, height * 0.09));
 
   const onLost = (e: Event) => {
     e.preventDefault();
@@ -76,37 +75,50 @@ export function createGameView(canvas: HTMLCanvasElement, quality: Quality): Gam
     camera.updateMatrixWorld();
   }
 
+  /** The camera position for one downward angle, and how many times too tall the picture would be if its width just fitted. */
+  function fit(pitch: number, ty: number): { at: THREE.Vector3; slack: number } {
+    // Across the screen, and away from the camera. On a tall screen the field lies on its side.
+    const { w, h } = sim!.map, across = turned ? h : w, away = turned ? w : h;
+    const edge = 1.02, up = ty * (1 - (2 * barTop()) / height), down = ty * 0.985, side = ty * (width / height) * 0.985;
+    // In camera space (right, up, forward) each corner must lie inside the four side planes.
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    let r = -1e9, l = 1e9, t = -1e9, b = 1e9;
+    for (const x of [-edge, across + edge])
+      for (const z of [-edge, away + edge])
+        for (const y of [0, z < 0 ? 2.2 : 0]) {
+          const u = y * cp - z * sp, f = -y * sp - z * cp;
+          r = Math.max(r, x - side * f); l = Math.min(l, x + side * f);
+          t = Math.max(t, u - up * f); b = Math.min(b, u + down * f);
+        }
+    const fh = (l - r) / (2 * side), fv = (b - t) / (up + down), f = Math.min(fh, fv);
+    // Split any slack evenly.
+    const x = (r + side * f + l - side * f) / 2, u = (t + up * f + b - down * f) / 2;
+    // Back to the world: position = x right + u up + f forward.
+    return { at: new THREE.Vector3(x, u * cp - f * sp, -u * sp - f * cp), slack: fv - fh };
+  }
+
   /** Put the camera where the whole field just fits under the score bar. */
   function frame(): void {
     const a = width / height;
-    camera.fov = a > 1.2 ? 30 : 30 + 14 * clamp(0, 1, (1.2 - a) / 0.7);
+    turned = !!sim && opts.camera !== 'menu' && a < 0.85 && sim.map.w > sim.map.h * 1.15;
+    camera.fov = a > 1.2 ? 30 : 30 + 10 * clamp(0, 1, (1.2 - a) / 0.7);
     camera.near = 5;
     camera.far = 900;
+    camera.updateProjectionMatrix();
     if (sim && opts.camera !== 'menu') {
-      const { w, h } = sim.map;
-      // A tall screen looks more steeply down, which fills more of it.
-      const pitch = ((52 + 18 * clamp(0, 1, (1.45 - a) / 0.8)) * Math.PI) / 180;
-      camera.updateProjectionMatrix();
-      const ty = Math.tan((camera.fov * Math.PI) / 360), tx = ty * a;
-      const edge = 1.02, up = ty * (1 - (2 * barHeight(height)) / height), down = ty * 0.985, side = tx * 0.985;
-      // In camera space (right, up, forward) each corner must lie inside the four side planes.
-      const cp = Math.cos(pitch), sp = Math.sin(pitch);
-      let r = -1e9, l = 1e9, t = -1e9, b = 1e9;
-      for (const x of [-edge, w + edge])
-        for (const z of [-edge, h + edge])
-          for (const y of [0, z < 0 ? 2.2 : 0]) {
-            const u = y * cp - z * sp, f = -y * sp - z * cp;
-            r = Math.max(r, x - side * f); l = Math.min(l, x + side * f);
-            t = Math.max(t, u - up * f); b = Math.min(b, u + down * f);
-          }
-      const f = Math.min((l - r) / (2 * side), (b - t) / (up + down));
-      // Split any slack evenly.
-      const x = (r + side * f + l - side * f) / 2, u = (t + up * f + b - down * f) / 2;
-      // Back to the world: position = x right + u up + f forward.
-      camera.position.set(x, u * cp - f * sp, -u * sp - f * cp);
-      camera.rotation.set(-pitch, 0, 0, 'YXZ');
+      const ty = Math.tan((camera.fov * Math.PI) / 360), rad = Math.PI / 180;
+      // Look down just steeply enough to fill the screen from top to bottom, within what looks right.
+      let lo = 46 * rad, hi = (57 + 15 * clamp(0, 1, (1.6 - a) / 0.5)) * rad;
+      for (let i = 0; i < 12; i++) {
+        const mid = (lo + hi) / 2;
+        if (fit(mid, ty).slack > 0) lo = mid; else hi = mid;
+      }
+      const pitch = (lo + hi) / 2, p = fit(pitch, ty).at;
+      if (turned) p.set(sim.map.w - p.z, p.y, p.x);
+      camera.position.copy(p);
+      camera.rotation.set(-pitch, turned ? -Math.PI / 2 : 0, 0, 'YXZ');
       camera.updateMatrixWorld();
-    } else camera.updateProjectionMatrix();
+    }
     fog.near = 260;
     fog.far = 900;
   }
@@ -148,8 +160,8 @@ export function createGameView(canvas: HTMLCanvasElement, quality: Quality): Gam
       if (opts.camera === 'menu') menuCamera(dt);
       // Over the last minute the sun goes down.
       const left = sim.timeLeft - alpha * DT, span = Math.max(1, sim.p.sundownSeconds);
-      const mood = (opts as { mood?: Mood }).mood ?? 'day';
-      rig.apply(mood, opts.camera === 'menu' ? 0 : ease(clamp(0, 1, 1.06 - left / span)));
+      const setting = opts.camera !== 'menu' && sim.p.sundownSeconds >= 1;
+      rig.apply(opts.mood ?? 'day', setting ? ease(clamp(0, 1, 1.06 - left / span)) : 0, turned ? -Math.PI / 2 : 0);
       (scene.background as THREE.Color).copy(rig.haze);
       fog.color.copy(rig.haze);
       renderer.toneMappingExposure = rig.exposure;
@@ -161,7 +173,11 @@ export function createGameView(canvas: HTMLCanvasElement, quality: Quality): Gam
     onTick(s) {
       for (const l of layers) l.onTick(s);
     },
-    resize(w, h, pixelRatio) {
+    get turned() {
+      return turned;
+    },
+    resize(w, h, pixelRatio, top = 0) {
+      covered = top;
       width = Math.max(1, w);
       height = Math.max(1, h);
       dpr = pixelRatio;

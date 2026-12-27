@@ -48,6 +48,8 @@ export interface Bot {
 }
 
 export type Quality = 'low' | 'medium' | 'high';
+/** The light of a place: cool early hills, plain day, the bright coast, or late afternoon. Every match with a sundown ends at dusk. */
+export type Mood = 'dawn' | 'day' | 'sea' | 'late' | 'dusk';
 
 /** The 3D picture of a match. */
 export interface GameView {
@@ -57,7 +59,10 @@ export interface GameView {
   render(alpha: number, dt: number): void;
   /** Hand over the events of every tick, right after it runs. */
   onTick(sim: Sim): void;
-  resize(width: number, height: number, pixelRatio: number): void;
+  /** `top` is how many CSS pixels at the top are covered by the score card. */
+  resize(width: number, height: number, pixelRatio: number, top?: number): void;
+  /** True while the field is laid on its side to fill a tall screen: the left of the map is then at the bottom. */
+  readonly turned: boolean;
   setQuality(q: Quality): void;
   /** World point to CSS pixels inside the canvas. */
   toScreen(x: number, y: number): { x: number; y: number };
@@ -73,6 +78,7 @@ export interface ViewOptions {
   reducedMotion?: boolean;
   /** Extra marks on the wool for players who find the dyes hard to tell apart. */
   patterns?: boolean;
+  mood?: Mood;
 }
 
 export interface SoundBoard {

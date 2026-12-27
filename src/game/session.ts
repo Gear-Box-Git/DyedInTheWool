@@ -1,5 +1,5 @@
 import { FLOCKS, type GameView, type MatchConfig, type RamInput, type Sim, type SoundBoard } from '../contracts.ts';
-import { droveGoalText, droveStars, judgeDrove, type DroveLevel, type DroveVerdict } from '../drove/levels.ts';
+import { droveGoalText, droveMood, droveStars, judgeDrove, type DroveLevel, type DroveVerdict } from '../drove/levels.ts';
 import { MAPS } from '../maps.ts';
 import { createSoundBoard } from '../audio/board.ts';
 import { createGameView } from '../render/view.ts';
@@ -159,11 +159,13 @@ export class Stage {
     input.clear();
     input.active = true;
     input.toWorld = (x, y) => this.view.toWorld(x, y);
+    input.turned = () => this.view.turned;
     input.onPause = () => opts.onPause?.();
-    this.view.setMatch(runner.sim, this.viewOpts('match', mine));
-    const hud = new Hud({ sim: runner.sim, config, mine, input, toScreen: (x, y) => this.view.toScreen(x, y), onPause: () => opts.onPause?.(), ...(opts.level ? { goal: droveGoalText(opts.level) } : {}) });
+    this.view.setMatch(runner.sim, { ...this.viewOpts('match', mine), ...(opts.level ? { mood: droveMood(opts.level) } : {}) });
+    const hud = new Hud({ sim: runner.sim, config, mine, input, onPause: () => opts.onPause?.(), ...(opts.level ? { goal: droveGoalText(opts.level) } : {}) });
     hud.el.classList.toggle('patterns', this.settings.patterns);
     this.root.append(hud.el);
+    this.resize();
     const m: Match = (this.match = { runner, opts, mine, hud, countIn: opts.now ? 0 : COUNT_IN, ending: -1, hinted: 0, stars: 0, done: false });
     runner.onTick = (sim) => this.tick(m, sim);
     const c = mine.length === 1 ? runner.sim.rams[mine[0]].colour : -1;

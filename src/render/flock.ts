@@ -102,7 +102,10 @@ vec3 sheepPoint(vec3 p, vec3 n) {
   vMark.w *= t;
   vFlock = float(flock);
 
-  vec2 h = A.zw;
+  // Packed sheep settle every which way, or a flock looks like a ploughed field.
+  float mess = D.w * (1.0 - 0.6 * step_);
+  vec2 h = turn2(A.zw, (fract(quirk * 23.7) - 0.5) * 1.3 * mess);
+  A.xy += vec2(fract(quirk * 41.3) - 0.5, fract(quirk * 57.9) - 0.5) * 0.42 * mess;
   shNormal = normalize(vec3(n.x * h.x - n.z * h.y, n.y, n.x * h.y + n.z * h.x));
   return vec3(A.x + p.x * h.x - p.z * h.y, p.y, A.y + p.x * h.y + p.z * h.x);
 }
@@ -328,6 +331,8 @@ export class FlockLayer implements Layer {
     c.ready = true;
     this.rams.pixels = c.px;
     this.rams.view.copy(c.m);
+    const right = cam.matrixWorld.elements;
+    this.rams.turn = Math.atan2(-right[2], right[0]);
   }
 
   setQuality(q: Quality): void {

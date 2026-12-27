@@ -64,6 +64,8 @@ export class Input {
   last: 'keys' | 'mouse' | 'touch' | 'pad' = 'keys';
   /** Turns a pointer position into a place on the field. The session fills this in. */
   toWorld: ((x: number, y: number) => { x: number; y: number }) | null = null;
+  /** The field is laid on its side on this screen, so up on the stick is right on the map. */
+  turned: () => boolean = () => false;
   /** False while menus are open: keys then belong to the menus. */
   active = false;
   /** Escape, P or a gamepad's start button. */
@@ -183,6 +185,11 @@ export class Input {
   padList(): Device[] { return [...this.pads.keys()].sort().map((i) => `pad${i}` as Device); }
 
   private vec(d: Device, ram?: { x: number; y: number }): Vec {
+    const v = this.raw(d, ram);
+    // The pointer is already a place on the map.
+    return d !== 'mouse' && this.turned() ? [0 - v[1], v[0]] : v;
+  }
+  private raw(d: Device, ram?: { x: number; y: number }): Vec {
     const k = KEYS[d];
     if (k) {
       const h = (s: string[]) => (s.some((c) => this.down.has(c)) ? 1 : 0);

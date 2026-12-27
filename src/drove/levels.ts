@@ -1,4 +1,4 @@
-import { FLOCKS, type BotLevel, type Driver, type MatchConfig, type Seat } from '../contracts.ts';
+import { FLOCKS, type BotLevel, type Driver, type MatchConfig, type Mood, type Seat } from '../contracts.ts';
 import { blob, halfTurn } from '../maps/shape.ts';
 import type { Fold, MapDef, Pt } from '../sim/mapdef.ts';
 import type { Params } from '../sim/params.ts';
@@ -382,4 +382,10 @@ export function droveStars(l: DroveLevel, sim: Sim): 1 | 2 | 3 {
   const { by, two, three } = l.stars, mine = sim.counts[sim.rams[0].colour];
   if (by === 'time' ? sim.time <= three : mine >= three) return 3;
   return (by === 'time' ? sim.time <= two : mine >= two) ? 2 : 1;
+}
+
+/** The road starts on the hills at first light and reaches the sea in the evening. */
+export function droveMood(l: DroveLevel): Mood {
+  const i = DROVE.findIndex((k) => k.id === l.id);
+  return i < 4 ? 'dawn' : i < 13 ? 'day' : i < 15 ? 'sea' : 'late';
 }

@@ -87,7 +87,7 @@ const LAND = /* glsl */ `
     float path = f.g - uSink;
     // Just before the flood the water starts to nibble at the paths.
     float nibble = uWarn * ( .22 + .2 * sin( t * 5. + ( p.x + p.y ) * .7 ) );
-    float s = smax( f.r, path - nibble, .9 ) + lap;
+    float s = smax( f.r, path - nibble, 2.6 ) + lap;
     // Sand, with grass on the middle of each island.
     float dune = smoothstep( 1.1, 3.1, land + ( n1.g - .5 ) * 2.4 );
     vec3 sand = uSand * ( .9 + .2 * n3.b );

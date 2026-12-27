@@ -5,6 +5,7 @@ import { DT } from '../sim/params.ts';
 import { Rng } from '../sim/rng.ts';
 import { Builder, ico, paintMaterial, type V3 } from './build.ts';
 import { buildCottage } from './cottages.ts';
+import { buildFold, foldFloor } from './fold.ts';
 import { makeGround, makeTufts, type Live } from './ground.ts';
 import { Land, noiseTexture } from './land.ts';
 import type { Layer } from './layers.ts';
@@ -39,6 +40,7 @@ export function makeWorldLayer(scene: THREE.Scene, sim: Sim, opts: ViewOptions, 
     const paint = new Builder(), glass = new Builder(), beyond = new Builder(), smoke: V3[] = [];
     for (const w of map.walls ?? []) buildWall(paint, rng, w, q === 'low' ? 1 : 3, () => 0);
     for (const h of map.houses ?? []) buildCottage(paint, glass, smoke, rng, h, 0, q === 'low');
+    if (map.fold) { buildFold(paint, rng, map.fold); root.add(foldFloor(map.fold, noise.tex)); }
     buildAround(beyond, glass, smoke, land, rng, runs, far.houses, q);
     const mat = paintMaterial();
     for (const b of [paint, beyond]) {

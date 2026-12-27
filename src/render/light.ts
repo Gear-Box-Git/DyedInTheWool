@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Mood } from '../contracts.ts';
 
 /** Everything that decides the light at one moment. Angles in degrees, colours in sRGB. */
 export interface LightLook {
@@ -36,8 +37,12 @@ export const MOODS = {
     from: 200, height: 55, sun: '#fff6e2', sunPower: 3.1, sky: '#d6efff', bounce: '#a7a07a', fill: 1.15,
     haze: '#a8d0d8', exposure: 1.02, lamps: 0,
   },
-} satisfies Record<string, LightLook>;
-export type Mood = keyof typeof MOODS;
+  /** The long afternoon before the sea. */
+  late: {
+    from: 202, height: 34, sun: '#ffdfae', sunPower: 4.0, sky: '#cfd8f4', bounce: '#8e8550', fill: 0.98,
+    haze: '#bdb98e', exposure: 1.0, lamps: 0.45,
+  },
+} satisfies Record<Mood, LightLook>;
 
 const A = new THREE.Color(), B = new THREE.Color();
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -54,6 +59,7 @@ export class LightRig {
   private readonly box: THREE.Vector3[] = [];
   private last = -1;
   private lastMood = '';
+  private lastTurn = 0;
 
   constructor(scene: THREE.Scene, w: number, h: number, margin: number) {
     for (const x of [-margin, w + margin])
@@ -74,13 +80,15 @@ export class LightRig {
     s.map = null;
   }
 
-  /** t is 0 for the mood's own light, 1 for full sundown. */
-  apply(mood: Mood, t: number): void {
-    if (t === this.last && mood === this.lastMood) return;
+  /** t is 0 for the mood's own light, 1 for full sundown.
+   *  `turn` is how far the camera has swung round, so the sun always stands to the upper left of the picture. */
+  apply(mood: Mood, t: number, turn = 0): void {
+    if (t === this.last && mood === this.lastMood && turn === this.lastTurn) return;
+    this.lastTurn = turn;
     this.last = t;
     this.lastMood = mood;
     const a: LightLook = MOODS[mood], b: LightLook = MOODS.dusk;
-    const az = (lerp(a.from, b.from, t) * Math.PI) / 180, el = (lerp(a.height, b.height, t) * Math.PI) / 180;
+    const az = (lerp(a.from, b.from, t) * Math.PI) / 180 + turn, el = (lerp(a.height, b.height, t) * Math.PI) / 180;
     this.dir.set(Math.cos(az) * Math.cos(el), Math.sin(el), -Math.sin(az) * Math.cos(el));
     const mixTo = (out: THREE.Color, p: string, q: string) => out.copy(A.set(p)).lerp(B.set(q), t);
     mixTo(this.sun.color, a.sun, b.sun);
