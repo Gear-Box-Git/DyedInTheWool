@@ -9,9 +9,9 @@ export interface DroveLevel {
   teach: string;
   hints?: { at: number; text: string }[];
   config: (seed: number, colour: number) => MatchConfig;
-  goal: string;
+  goal: { kind: string; n?: number };
 }
-export interface DroveVerdict { state: 'playing' | 'won' | 'lost'; progress: number; text: string; stars?: number }
+export interface DroveVerdict { state: 'playing' | 'won' | 'lost'; progress: number; text: string }
 
 const PLACES = ['The high fells', 'The upper dale', 'The market towns', 'The low meadows', 'The shore'];
 export const DROVE: DroveLevel[] = Array.from({ length: 20 }, (_, i) => ({
@@ -20,7 +20,7 @@ export const DROVE: DroveLevel[] = Array.from({ length: 20 }, (_, i) => ({
   place: PLACES[Math.floor(i / 4)],
   teach: 'Sheep take the shortest way to your ram. Walk past them and they follow.',
   hints: [{ at: 1, text: 'Walk near white sheep to dye them.' }, { at: 9, text: 'Ring the bell and they run.' }],
-  goal: 'Dye 300 sheep',
+  goal: { kind: 'hold', n: 300 },
   config: (seed, colour) => ({
     map: MAPS[0], seed, loose: 700, start: 40, params: { matchSeconds: 90, gatherSeconds: 60, sundownSeconds: 20 },
     seats: [
@@ -31,6 +31,8 @@ export const DROVE: DroveLevel[] = Array.from({ length: 20 }, (_, i) => ({
 }));
 export function judgeDrove(_level: DroveLevel, sim: Sim): DroveVerdict {
   const n = sim.counts[sim.rams[0].colour], p = Math.min(1, n / 300);
-  if (n >= 300) return { state: 'won', progress: 1, text: `${n} of 300 dyed`, stars: sim.time < 25 ? 3 : sim.time < 50 ? 2 : 1 };
+  if (n >= 300) return { state: 'won', progress: 1, text: `${n} of 300 dyed` };
   return { state: sim.phase === 'over' ? 'lost' : 'playing', progress: p, text: `${n} of 300 dyed` };
 }
+export const droveGoalText = (_l: DroveLevel): string => 'Hold 300 sheep at once.';
+export const droveStars = (_l: DroveLevel, sim: Sim): 1 | 2 | 3 => (sim.time < 25 ? 3 : sim.time < 50 ? 2 : 1);
