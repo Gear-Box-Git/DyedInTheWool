@@ -25,7 +25,7 @@ export function settingsScreen(app: App, done?: () => void): Screen {
       h('div', { class: 'cols' },
         h('section', {}, h('h2', {}, 'Sound'), slide('Everything', 'master', true), slide('Music', 'music'), slide('Sheep and bells', 'effects')),
         h('section', {}, h('h2', {}, 'Picture'),
-          pick<Quality>('Quality', 'Lower it if the flock stutters', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => s.quality, (v) => { s.quality = v; }),
+          pick<Quality | 'auto'>('Quality', 'Lower it if the flock stutters', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => s.quality, (v) => { s.quality = v; }),
           pick('Patterns on the wool', 'If the dyes look alike to you', onOff, () => s.patterns, (v) => { s.patterns = v; }),
           pick('Less movement', 'Calmer menus and camera', onOff, () => s.reducedMotion, (v) => { s.reducedMotion = v; }),
           done ? h('p', { class: 'fine' }, 'Patterns and movement change from the next match.') : null),

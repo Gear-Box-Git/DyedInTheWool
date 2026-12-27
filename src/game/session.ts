@@ -1,15 +1,17 @@
-import { FLOCKS, type GameView, type MatchConfig, type RamInput, type Sim, type SoundBoard } from '../contracts.ts';
-import { droveGoalText, droveStars, judgeDrove, type DroveLevel, type DroveVerdict } from '../drove/levels.ts';
+import { FLOCKS, type GameView, type Lead, type MatchConfig, type Quality, type RamInput, type Sim, type SoundBoard } from '../contracts.ts';
+import { droveGoalText, droveMood, droveStars, judgeDrove, type DroveLevel, type DroveVerdict } from '../drove/levels.ts';
 import { MAPS } from '../maps.ts';
 import { createSoundBoard } from '../audio/board.ts';
 import { createGameView } from '../render/view.ts';
 import { cap, h } from '../ui/dom.ts';
 import { Hud } from '../ui/hud.ts';
 import { findMoments, weave, type BlanketData } from '../ui/knit.ts';
-import type { Settings } from '../ui/settings.ts';
+import { guessQuality, store, type Settings } from '../ui/settings.ts';
+import { AutoQuality } from './autoquality.ts';
 import { createBot } from './bots.ts';
-import { Input, type Device } from './input.ts';
+import { deviceBell, deviceName, Input, type Device } from './input.ts';
 import { MatchRunner, STILL, type InputSource } from './runner.ts';
+import { droveHint } from '../drove/words.ts';
 
 export interface MatchResult {
   config: MatchConfig;
@@ -36,6 +38,9 @@ export interface OnlineMatchLike {
   readonly endText: string;
   /** Once per drawn frame. Returns how far we are into the next tick. */
   advance(): number;
+  /** Where the local ram will be when the next stick takes effect, and where to draw it so that it answers at once. */
+  foresee?(): { x: number; y: number };
+  lead?(alpha: number, dt: number): Lead;
 }
 export interface StartOptions {
   level?: DroveLevel;
@@ -57,20 +62,30 @@ interface Match {
   ending: number;
   verdict?: DroveVerdict;
   hinted: number;
+  /** Local clocks for teaching the bell: when it was last looked at, and whether that is done with. */
+  bellTaught: boolean;
   stars: number;
   done: boolean;
 }
 
 const COUNT_IN = 2.6;
+/** How fast the rest goes by once nobody on this machine has any sheep. */
+const RUSH = 4;
+const TAUGHT = 'ditw.taught';
 const LAST_BEAT = 2.6;
+/** What automatic quality settled on last time. */
+const AUTO_KEY = 'ditw.autoquality';
 
 /** What to say about how a match went. */
 export function resultTitle(sim: Sim): string {
   const w = sim.winner;
   if (w < 0) return 'Dead heat';
   const dye = cap(FLOCKS[w].dye);
-  return sim.colours.every((c) => c === w || sim.counts[c] === 0) ? `Every sheep is ${FLOCKS[w].dye}` : `${dye} takes the hill`;
+  return sim.loose === 0 && sim.colours.every((c) => c === w || sim.counts[c] === 0) ? `Every sheep is ${FLOCKS[w].dye}` : `${dye} takes the hill`;
 }
+
+/** What the blanket of a level is called. A level can be won long before one flock has everything. */
+export const levelTitle = (name: string, won: boolean): string => (won ? `${name}, all done` : `${name}, not this time`);
 
 /** Owns the picture, the sound and the clock for as long as the page is open. Matches come and go on it. */
 export class Stage {
@@ -83,11 +98,13 @@ export class Stage {
   /** Nothing is drawn while a full page covers the field. */
   covered = false;
   private settings: Settings;
+  private auto: AutoQuality;
   private readonly canvas = h('canvas', { class: 'field', 'aria-hidden': 'true' });
   private match: Match | null = null;
   private back: MatchRunner | null = null;
   private backs = 0;
   private taught = false;
+  private bellTaught = store.get<unknown>(TAUGHT, false) === true;
   private raf = 0;
   private last = 0;
   private readonly ro: ResizeObserver;
@@ -95,8 +112,10 @@ export class Stage {
   constructor(root: HTMLElement, settings: Settings) {
     this.root = root;
     this.settings = settings;
+    const was = store.get<{ now?: Quality; top?: Quality } | null>(AUTO_KEY, null), known = (q: unknown): q is Quality => q === 'low' || q === 'medium' || q === 'high';
+    this.auto = new AutoQuality(known(was?.now) ? was.now : guessQuality(), known(was?.top) ? was.top : 'high');
     root.append(this.canvas);
-    this.view = createGameView(this.canvas, settings.quality);
+    this.view = createGameView(this.canvas, this.quality);
     this.sound = createSoundBoard();
     this.input.attach(root);
     this.ro = new ResizeObserver(() => this.resize());
@@ -112,17 +131,24 @@ export class Stage {
   get playing(): boolean { return this.match !== null; }
   get paused(): boolean { return this.match?.runner.paused ?? false; }
 
+  private get quality(): Quality { return this.settings.quality === 'auto' ? this.auto.now : this.settings.quality; }
+  private setAuto(q: Quality | null): void {
+    if (!q || this.settings.quality !== 'auto') return;
+    this.view.setQuality(q);
+    store.set(AUTO_KEY, { now: q, top: this.auto.best });
+  }
+
   private resize(): void {
     const w = Math.max(1, this.root.clientWidth), hh = Math.max(1, this.root.clientHeight);
-    const top = { low: 1, medium: 1.5, high: 2 }[this.settings.quality];
-    this.view.resize(w, hh, Math.min(devicePixelRatio || 1, top));
+    const card = this.match?.hud.el.querySelector('.card')?.getBoundingClientRect();
+    this.view.resize(w, hh, devicePixelRatio || 1, card ? card.bottom - this.root.getBoundingClientRect().top + 4 : 0);
   }
 
   applySettings(s: Settings): void {
-    const q = s.quality !== this.settings.quality;
+    const was = this.quality;
     this.settings = s;
     this.sound.setVolumes({ master: s.master, music: s.music, effects: s.effects });
-    if (q) { this.view.setQuality(s.quality); this.resize(); }
+    if (this.quality !== was) { this.view.setQuality(this.quality); this.auto.settle(); }
   }
 
   /** Computer rams playing to themselves behind the menus. */
@@ -137,7 +163,10 @@ export class Stage {
     };
     this.back = new MatchRunner(config, { take: () => config.seats.map(() => STILL) }, createBot);
     this.back.onTick = (s) => this.view.onTick(s);
+    this.setAuto(this.auto.raise());
     this.view.setMatch(this.back.sim, this.viewOpts('menu', []));
+    this.auto.settle();
+    this.resize();
     this.sound.music('menu');
   }
   private viewOpts(camera: 'menu' | 'match', mine: number[]) {
@@ -152,22 +181,32 @@ export class Stage {
     const mine = config.seats.map((s, i) => (s.driver.kind === 'human' ? i : -1)).filter((i) => i >= 0);
     const device = (i: number): Device => { const d = config.seats[i].driver; return mine.length <= 1 ? 'any' : d.kind === 'human' ? (d.device as Device) : 'any'; };
     let runner: MatchRunner;
-    const read = (seat: number) => input.take(device(seat), runner.sim.rams[seat]);
+    const read = (seat: number) => input.take(device(seat), opts.online?.foresee?.() ?? runner.sim.rams[seat]);
     const source: InputSource = { take: () => config.seats.map((_, i) => (mine.includes(i) ? read(i) : STILL)) };
     runner = opts.online?.runner ?? new MatchRunner(config, source, createBot);
     opts.setRead?.(() => (this.match?.runner === runner && input.active ? read(mine[0]) : STILL));
     input.clear();
     input.active = true;
     input.toWorld = (x, y) => this.view.toWorld(x, y);
+    input.turned = () => this.view.turned;
     input.onPause = () => opts.onPause?.();
-    this.view.setMatch(runner.sim, this.viewOpts('match', mine));
-    const hud = new Hud({ sim: runner.sim, config, mine, input, toScreen: (x, y) => this.view.toScreen(x, y), onPause: () => opts.onPause?.(), ...(opts.level ? { goal: droveGoalText(opts.level) } : {}) });
+    const net = opts.online;
+    this.setAuto(this.auto.raise());
+    this.auto.settle();
+    this.view.setMatch(runner.sim, { ...this.viewOpts('match', mine), ...(net?.lead ? { lead: (a: number, dt: number) => net.lead!(a, dt) } : {}), ...(opts.level ? { mood: droveMood(opts.level) } : {}) });
+    const hud = new Hud({ sim: runner.sim, config, mine, input, toScreen: (x, y) => this.view.toScreen(x, y), onPause: () => opts.onPause?.(), online: !!opts.online, ...(opts.level ? { goal: droveGoalText(opts.level) } : {}) });
+    for (const [i, s] of config.seats.entries()) {
+      if (!mine.includes(i)) { if (s.driver.kind === 'remote') hud.name(i, s.name); }
+      else if (mine.length === 1 || s.driver.kind !== 'human') hud.name(i, 'You');
+      else hud.name(i, deviceName(s.driver.device), deviceBell(s.driver.device));
+    }
     hud.el.classList.toggle('patterns', this.settings.patterns);
     this.root.append(hud.el);
-    const m: Match = (this.match = { runner, opts, mine, hud, countIn: opts.now ? 0 : COUNT_IN, ending: -1, hinted: 0, stars: 0, done: false });
+    this.resize();
+    const m: Match = (this.match = { runner, opts, mine, hud, countIn: opts.now ? 0 : COUNT_IN, ending: -1, hinted: 0, bellTaught: this.bellTaught || !!opts.level || mine.length !== 1, stars: 0, done: false });
     runner.onTick = (sim) => this.tick(m, sim);
     const c = mine.length === 1 ? runner.sim.rams[mine[0]].colour : -1;
-    if (!opts.now) hud.shout(c >= 0 ? `You are ${FLOCKS[c].dye}` : 'Find your ram', opts.level ? droveGoalText(opts.level) : 'Touch a white sheep and it is yours.', c, COUNT_IN * 1000);
+    if (!opts.now) hud.shout(c >= 0 ? `You are ${FLOCKS[c].dye}` : 'Find your ram', opts.level ? droveGoalText(opts.level) : 'Touch a white sheep and it is yours.', c, 0);
     this.sound.ui('start');
     this.sound.music('match');
     if (opts.level) hud.setGoal('', 0);
@@ -181,14 +220,15 @@ export class Stage {
     if (!this.taught && sim.tick === 20 && m.mine.length === 1) {
       // Once per visit is enough. Levels have their own words.
       this.taught = true;
-      const how = { touch: 'Drag anywhere to walk. A second finger rings the bell.', mouse: 'Your ram walks to the pointer. Click to ring the bell.', pad: 'Stick to walk. Any face button rings the bell.', keys: 'Arrows or W A S D to walk. Space rings the bell.' }[this.input.last];
+      const how = { touch: innerHeight > innerWidth ? 'Drag anywhere to walk. Turn the phone sideways for a bigger hill.' : 'Drag anywhere to walk.', mouse: 'Your ram walks to the pointer. Arrow keys work too.', pad: 'Use the stick to walk.', keys: 'Arrows or W A S D to walk. The mouse works too.' }[this.input.last];
       if (!m.opts.level) m.hud.note(how, -1, 5500);
     }
+    if (!m.bellTaught && sim.tick % 15 === 0) this.teachBell(m, sim);
     for (const e of sim.events) if (e.type === 'phase' && e.phase === 'sundown') this.sound.music('sundown');
     const { level } = m.opts;
     if (level) {
       const hint = level.hints?.[m.hinted];
-      if (hint && sim.time >= hint.at) { m.hinted++; m.hud.note(hint.text, -1, 6500); }
+      if (hint && sim.time >= hint.at) { m.hinted++; m.hud.note(droveHint(hint.text, this.input.last), -1, 6500); }
       if (m.ending < 0 && (sim.tick % 6 === 0 || sim.phase === 'over')) {
         const v = judgeDrove(level, sim);
         m.hud.setGoal(v.text, v.progress);
@@ -196,6 +236,42 @@ export class Stage {
       }
     } else if (sim.phase === 'over' && m.ending < 0) {
       this.decide(m, resultTitle(sim), sim.winner, this.won(m));
+    }
+  }
+  /** The one button, explained once, at a moment when it would help: the ram has got well ahead of its flock. */
+  private teachBell(m: Match, sim: Sim): void {
+    const r = sim.rams[m.mine[0]], done = () => { m.bellTaught = this.bellTaught = true; store.set(TAUGHT, true); };
+    if (r.cool > 0) { done(); return; }
+    if (sim.time < 9 || !sim.counts[r.colour] || sim.phase === 'over') return;
+    let x = 0, y = 0;
+    for (let i = 0; i < sim.n; i++) if (sim.colour[i] === r.colour) { x += sim.x[i]; y += sim.y[i]; }
+    const k = sim.counts[r.colour], far = Math.hypot(x / k - r.x, y / k - r.y);
+    if (far < 12 && sim.time < 30) return;
+    done();
+    m.hud.teachBell({ touch: 'Tap your bell', mouse: 'Click to ring your bell', pad: 'Press a button to ring your bell', keys: 'Press Space to ring your bell' }[this.input.last]);
+  }
+  /** Everybody here has lost their whole flock, and there is no way back. */
+  private spent(m: Match): boolean {
+    const s = m.runner.sim;
+    return m.mine.length > 0 && !m.opts.level && !m.opts.online && m.mine.every((i) => s.out[s.rams[i].colour]);
+  }
+  /** Gamepads that somebody in this match was using and that have gone. */
+  missingPads(): string[] {
+    const m = this.match;
+    if (!m || m.opts.online) return [];
+    const now = this.input.padList();
+    return m.mine.map((i) => m.runner.config.seats[i].driver).flatMap((d) => (m.mine.length > 1 && d.kind === 'human' && d.device.startsWith('pad') && !now.includes(d.device as Device) ? [d.device] : []));
+  }
+  /** Hand seats whose gamepad has gone to gamepads nobody is using. */
+  mendPads(): void {
+    const m = this.match;
+    if (!m) return;
+    const gone = this.missingPads();
+    for (const i of m.mine) {
+      const d = m.runner.config.seats[i].driver;
+      if (d.kind !== 'human' || !gone.includes(d.device)) continue;
+      const spare = this.input.padList().find((p) => !m.mine.some((k) => { const o = m.runner.config.seats[k].driver; return o.kind === 'human' && o.device === p; }));
+      if (spare) { d.device = spare; m.hud.name(i, deviceName(spare), deviceBell(spare)); }
     }
   }
   private won(m: Match): boolean | null {
@@ -220,7 +296,7 @@ export class Stage {
     const sundown = level ? -1 : Math.round(sim.p.matchSeconds - sim.p.sundownSeconds);
     return {
       config, sim, mine: m.mine, won,
-      blanket: { rows: weave(history), moments: findMoments(history, sundown), winner: cut ? -1 : winner, mapName: config.map.name, when: Date.now(), title: cut ? 'Never finished' : resultTitle(sim) },
+      blanket: { rows: weave(history), moments: findMoments(history, sundown), winner: cut ? -1 : winner, mapName: config.map.name, when: Date.now(), title: cut ? 'Never finished' : level ? levelTitle(level.name, !!won) : resultTitle(sim) },
       ...(cut ? { cut } : {}),
       ...(level ? { level, verdict: m.verdict!, stars: m.stars } : {}),
     };
@@ -231,6 +307,7 @@ export class Stage {
     if (!m) return;
     this.input.active = !on;
     m.hud.el.classList.toggle('halt', on);
+    if (!on) m.hud.remind();
     this.input.clear();
     // The others will not wait for you online.
     if (!m.opts.online) { m.runner.paused = on; this.sound.pause(on); }
@@ -251,14 +328,15 @@ export class Stage {
 
   private frame = (now: number): void => {
     this.raf = requestAnimationFrame(this.frame);
-    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    const real = Math.max(0, (now - this.last) / 1000), dt = Math.min(0.1, real);
+    if (this.settings.quality === 'auto' && this.sim && !this.covered && !this.paused) this.setAuto(this.auto.frame(now - this.last));
     this.last = now;
     this.input.poll();
-    this.step(dt, true);
+    this.step(dt, true, Math.min(0.5, real));
     this.onFrame(dt);
   };
 
-  private step(dt: number, draw: boolean): void {
+  private step(dt: number, draw: boolean, real = dt): void {
     const m = this.match;
     if (m?.done) return;
     if (m) {
@@ -270,14 +348,14 @@ export class Stage {
         if (net.countdown > 0) this.input.clearBells();
         if (net.endText && m.ending < 0) this.decide(m, 'It ends here', -1, null, net.endText);
       } else if (m.countIn > 0) {
-        if (!m.runner.paused) m.countIn -= dt;
+        if (!m.runner.paused) m.countIn -= real;
         this.input.clearBells();
       } else if (m.ending < 0 || (m.opts.level && m.runner.sim.phase !== 'over')) {
         // Once a level is won the flock carries on at half speed while the words sink in.
-        alpha = m.runner.advance(dt * (m.ending < 0 ? 1 : 0.5));
+        alpha = m.runner.advance(dt * (m.ending >= 0 ? 0.5 : this.spent(m) ? RUSH : 1));
       }
       if (m.ending >= 0 && !m.runner.paused) {
-        m.ending += dt;
+        m.ending += real;
         if (m.ending > LAST_BEAT) { const r = this.result(m); m.done = true; m.hud.el.hidden = true; this.input.active = false; m.opts.onEnd(r); return; }
       }
       if (draw && !this.covered) { this.view.render(alpha, m.runner.paused ? 0 : dt); m.hud.update(dt); }

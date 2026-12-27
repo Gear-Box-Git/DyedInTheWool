@@ -7,12 +7,17 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # This repository uses SHA-256 commit ids, which actions/checkout@v4 cannot fetch.
+      - name: Check out
+        run: |
+          git clone -q "https://github.com/${{ github.repository }}.git" .
+          git fetch -q origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with: { name: dyed-in-the-wool, path: dist }

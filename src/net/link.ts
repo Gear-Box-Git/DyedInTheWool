@@ -119,6 +119,7 @@ export class Conn implements Wire {
   private lastPing = -1e9;
   private sum = 0;
   private sumAt = 0;
+  private texts = 0;
   heard: number;
 
   constructor(link: Link, now: () => number = () => performance.now()) {
@@ -132,8 +133,9 @@ export class Conn implements Wire {
   private got(d: string | Uint8Array): void {
     const t = this.now();
     // An honest player sends well under 200 messages a second.
-    if (t - this.sumAt > 1000) { this.sumAt = t; this.sum = 0; }
-    if (++this.sum > 1500 || d.length > 20000) { this.link.close(); return; }
+    if (t - this.sumAt > 1000) { this.sumAt = t; this.sum = this.texts = 0; }
+    // Words are rare, a click or a change of settings each, and cost more to act on.
+    if (++this.sum > 1500 || d.length > 20000 || (typeof d === 'string' && ++this.texts > 120)) { this.link.close(); return; }
     this.heard = t;
     if (typeof d === 'string') { this.onText(d); return; }
     if (d[0] === Kind.Ping) {

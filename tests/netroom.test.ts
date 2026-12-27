@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startBroker, type Broker } from '../scripts/netbroker.ts';
 import { BrokerClient, PUBLIC_BROKER, brokerFrom, type Note } from '../src/net/broker.ts';
 import { Conn, type Link } from '../src/net/link.ts';
 import { cleanName, configOf, defaults, free, gamePrint, newCode, openLetter, plan, readCode, readPlayers, readSettings, readStart, sealLetter, settle, type Player, type Start } from '../src/net/room.ts';
+import { Lobby } from '../src/net/lobby.ts';
 import { inflate, deflate } from '../src/net/wire.ts';
 
 const people = (...colours: number[]): Player[] => colours.map((colour, id) => ({ id, name: 'P' + id, colour, ready: true, ping: 0 }));
@@ -89,13 +90,15 @@ describe('invitations', () => {
 
 describe('a line', () => {
   it('hangs up on a flood', () => {
-    let shut = false;
-    const link: Link = { open: true, send: () => {}, close: () => { shut = true; }, onOpen: () => {}, onMessage: () => {}, onClose: () => {} };
-    new Conn(link, () => 5);
-    for (let i = 0; i < 1400; i++) link.onMessage('x');
-    expect(shut).toBe(false);
-    for (let i = 0; i < 200; i++) link.onMessage('x');
-    expect(shut).toBe(true);
+    for (const [thing, fine] of [[new Uint8Array([9, 9]), 1400], ['x', 110]] as const) {
+      let shut = false;
+      const link: Link = { open: true, send: () => {}, close: () => { shut = true; }, onOpen: () => {}, onMessage: () => {}, onClose: () => {} };
+      new Conn(link, () => 5);
+      for (let i = 0; i < fine; i++) link.onMessage(thing);
+      expect(shut).toBe(false);
+      for (let i = 0; i < 200; i++) link.onMessage(thing);
+      expect(shut).toBe(true);
+    }
   });
 });
 
@@ -139,5 +142,19 @@ describe('the code service', () => {
     expect(brokerFrom('?broker=ws://localhost:9/peerjs')).toBe('ws://localhost:9/peerjs');
     expect(brokerFrom('?broker=wss://my.host/peerjs')).toBe('wss://my.host/peerjs');
     for (const b of ['ws://evil.example/peerjs', 'javascript:alert(1)', 'nonsense']) expect(brokerFrom('?broker=' + b)).toBe(PUBLIC_BROKER);
+  });
+});
+
+describe('a browser without WebRTC', () => {
+  it('is told so instead of being left waiting', async () => {
+    expect(typeof RTCPeerConnection).toBe('undefined');
+    vi.stubGlobal('location', new URL('https://example.test/'));
+    const l = new Lobby({ makeBot: () => ({ think: () => ({ x: 0, y: 0, bell: false }) }) });
+    await l.join('BKRTW', 'Ann');
+    expect([l.state.status, l.state.error]).toEqual(['idle', expect.stringMatching(/WebRTC|browser/)]);
+    expect(await l.makeInvite('Ann')).toBeNull();
+    expect(l.state.error).not.toBe('');
+    l.leave();
+    vi.unstubAllGlobals();
   });
 });

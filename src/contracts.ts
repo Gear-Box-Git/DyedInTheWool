@@ -44,10 +44,14 @@ export interface MatchConfig {
 
 /** Bots run inside the shared simulation, so they obey the same determinism rules as Sim. */
 export interface Bot {
+  /** Survey the land before the first tick, so that the first tick is no slower than the rest. Optional: think does it if need be. */
+  ready?(sim: Sim): void;
   think(sim: Sim): RamInput;
 }
 
 export type Quality = 'low' | 'medium' | 'high';
+/** The light of a place: cool early hills, plain day, the bright coast, or late afternoon. Every match with a sundown ends at dusk. */
+export type Mood = 'dawn' | 'day' | 'sea' | 'late' | 'dusk';
 
 /** The 3D picture of a match. */
 export interface GameView {
@@ -57,7 +61,10 @@ export interface GameView {
   render(alpha: number, dt: number): void;
   /** Hand over the events of every tick, right after it runs. */
   onTick(sim: Sim): void;
-  resize(width: number, height: number, pixelRatio: number): void;
+  /** `top` is how many CSS pixels at the top are covered by the score card. */
+  resize(width: number, height: number, pixelRatio: number, top?: number): void;
+  /** True while the field is laid on its side to fill a tall screen: the left of the map is then at the bottom. */
+  readonly turned: boolean;
   setQuality(q: Quality): void;
   /** World point to CSS pixels inside the canvas. */
   toScreen(x: number, y: number): { x: number; y: number };
@@ -65,7 +72,19 @@ export interface GameView {
   toWorld(sx: number, sy: number): { x: number; y: number };
   dispose(): void;
 }
+/** Where to draw a ram that must answer at once although the shared match is a few ticks behind. */
+export interface Lead {
+  ram: number;
+  x: number;
+  y: number;
+  hx: number;
+  hy: number;
+  /** Its bell was rung just now. */
+  rang: boolean;
+}
 export interface ViewOptions {
+  /** Asked once per frame, online only. */
+  lead?: (alpha: number, dt: number) => Lead;
   /** 'match' frames the whole map. 'menu' drifts slowly for the title screen. */
   camera?: 'match' | 'menu';
   /** Ram indexes to mark as "you" with a stronger ring. */
@@ -73,6 +92,7 @@ export interface ViewOptions {
   reducedMotion?: boolean;
   /** Extra marks on the wool for players who find the dyes hard to tell apart. */
   patterns?: boolean;
+  mood?: Mood;
 }
 
 export interface SoundBoard {

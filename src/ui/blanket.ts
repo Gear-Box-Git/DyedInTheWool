@@ -3,7 +3,7 @@ import { COLS, ROWS, stitchAt, type BlanketData } from './knit.ts';
 import { DISPLAY_FONT } from './font.ts';
 
 /** The wool colours, matched to the blanket picture. Index 4 is undyed. */
-const YARN = [[212, 38, 28], [28, 98, 190], [240, 176, 62], [138, 44, 152], [236, 232, 222]];
+const YARN = [[222, 40, 26], [26, 104, 200], [244, 184, 78], [150, 48, 164], [240, 236, 227]];
 type RGB = number[];
 const css = (c: RGB, k = 1) => `rgb(${Math.min(255, (c[0] * k) | 0)},${Math.min(255, (c[1] * k) | 0)},${Math.min(255, (c[2] * k) | 0)})`;
 
@@ -50,10 +50,10 @@ function lump(g: G, x: number, y: number, rx: number, ry: number, col: RGB, r: (
 
 /** Two leaning leaves make one knitted stitch. */
 function stitch(g: G, x: number, y: number, w: number, h: number, col: RGB, k: number): void {
-  g.fillStyle = css(col, k * 0.74);
+  g.fillStyle = css(col, k * 0.79);
   g.fillRect(x - 0.4, y - 0.4, w + 0.8, h + 0.8);
-  poly(g, css(col, k * 1.03), x + w * 0.02, y - h * 0.08, x + w * 0.49, y + h * 0.42, x + w * 0.49, y + h * 1.02, x + w * 0.02, y + h * 0.54);
-  poly(g, css(col, k * 0.92), x + w * 0.98, y - h * 0.08, x + w * 0.51, y + h * 0.42, x + w * 0.51, y + h * 1.02, x + w * 0.98, y + h * 0.54);
+  poly(g, css(col, k * 1.07), x + w * 0.02, y - h * 0.08, x + w * 0.49, y + h * 0.42, x + w * 0.49, y + h * 1.02, x + w * 0.02, y + h * 0.54);
+  poly(g, css(col, k * 0.96), x + w * 0.98, y - h * 0.08, x + w * 0.51, y + h * 0.42, x + w * 0.51, y + h * 1.02, x + w * 0.98, y + h * 0.54);
 }
 
 interface Layout { W: number; H: number; cx: number; bw: number; top: number; bh: number; wallTop: number; wallFoot: number; u: number }
@@ -120,7 +120,7 @@ function paintScene(g: G, L: Layout, winner: number, seed: number): void {
   near.addColorStop(0, '#7f9c37'); near.addColorStop(0.35, '#a3b954'); near.addColorStop(1, '#8dab45');
   g.fillStyle = near; g.fillRect(0, L.wallFoot - 24 * u, W, H);
   for (let i = 0; i < 26; i++) {
-    g.fillStyle = r() < 0.5 ? 'rgba(180,196,104,.2)' : 'rgba(92,122,42,.16)';
+    g.fillStyle = r() < 0.5 ? 'rgba(180,196,104,.1)' : 'rgba(92,122,42,.08)';
     g.beginPath(); g.ellipse(r() * W, L.wallFoot + r() * (H - L.wallFoot), (60 + r() * 150) * u, (10 + r() * 22) * u, 0, 0, 7); g.fill();
   }
   const rows = 5, rh = (L.wallFoot - L.wallTop) / rows;
@@ -162,6 +162,8 @@ export interface PictureOptions {
   /** Canvas pixels per CSS pixel, so labels stay readable on a phone. */
   scale?: number;
   labels?: boolean;
+  /** A line for the bottom corner, for pictures that leave the game. */
+  caption?: string;
 }
 
 /** The finished blanket on its wall. Rows are drawn once each, so it can knit itself in without redoing any work. */
@@ -192,6 +194,17 @@ export class BlanketPicture {
     if (want > 0 && want < ROWS) this.needles(g, want, progress);
     tufts(g, L, this.seed);
     if (this.opts.labels !== false) this.labels(g, progress);
+    if (this.opts.caption) this.caption(g, this.opts.caption);
+  }
+
+  private caption(g: G, text: string): void {
+    const { L } = this, k = L.u * 24;
+    g.font = `${k}px "${DISPLAY_FONT}", Georgia, serif`;
+    g.textBaseline = 'middle';
+    const w = g.measureText(text).width + k * 1.6, h = k * 2, x = k, y = L.H - k - h;
+    poly(g, '#f6f1e3', x, y + h * 0.05, x + w * 0.4, y, x + w, y + h * 0.06, x + w - k * 0.14, y + h, x + w * 0.55, y + h * 0.95, x + k * 0.1, y + h);
+    g.fillStyle = '#201a14';
+    g.fillText(text, x + k * 0.8, y + h / 2 + k * 0.04);
   }
 
   private row(g: G, row: number): void {
@@ -271,7 +284,7 @@ export function drawSwatch(canvas: HTMLCanvasElement, rows: Uint8Array): void {
 export function blanketPng(data: BlanketData): Promise<Blob | null> {
   const c = document.createElement('canvas');
   c.width = 1600; c.height = 1200;
-  new BlanketPicture(c, data).draw(1);
+  new BlanketPicture(c, data, { caption: `${data.title}. ${data.mapName}, ${new Date(data.when).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` }).draw(1);
   return new Promise((ok) => { try { c.toBlob(ok, 'image/png'); } catch { ok(null); } });
 }
 export async function saveBlanket(data: BlanketData): Promise<boolean> {

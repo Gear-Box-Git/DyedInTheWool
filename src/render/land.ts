@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WALL_HALF, type MapDef, type Pt } from '../sim/mapdef.ts';
-import { lineDist, polyDist } from '../sim/terrain.ts';
+import { lineDist } from '../sim/terrain.ts';
 import { smooth } from './build.ts';
 
 /**
@@ -31,12 +31,13 @@ export class Land {
     const d = (this.data = new Float32Array(nx * ny * 4));
     this.pathR = Math.max(0, ...(map.paths ?? []).map((p) => p.r));
     this.bumps = !this.sea;
-    const shapes = (this.sea ? map.land : map.water) ?? [];
+    const shapes = ((this.sea ? map.land : map.water) ?? []).map((p) => outline(p, map.w, map.h));
+    const woods = (map.woods ?? []).map((p) => outline(p));
     for (let j = 0; j < ny; j++)
       for (let i = 0; i < nx; i++) {
         const x = Math.min(map.w, i / this.res), y = Math.min(map.h, j / this.res), k = (j * nx + i) * 4;
         let r = 40;
-        for (const p of shapes) r = Math.min(r, this.shape(x, y, p));
+        for (const p of shapes) r = Math.min(r, p(x, y, r));
         d[k] = this.sea ? -r : r;
         let g = -40;
         for (const p of map.paths ?? []) g = Math.max(g, p.r - lineDist(x, y, p.pts));
@@ -47,7 +48,7 @@ export class Land {
         for (const t of map.trees ?? []) b = Math.min(b, Math.hypot(x - t[0], y - t[1]) - 0.3);
         d[k + 2] = b;
         let a = 40;
-        for (const p of map.woods ?? []) a = Math.min(a, polyDist(x, y, p));
+        for (const p of woods) a = Math.min(a, p(x, y, a));
         d[k + 3] = a;
       }
     const half = new Uint16Array(d.length);
@@ -62,19 +63,6 @@ export class Land {
       tall += Math.max(...ys) - Math.min(...ys);
     }
     this.flowsDown = tall >= wide;
-  }
-
-  /** Distance to a shape, ignoring edges that lie along the map border so that rivers can run on beyond it. */
-  private shape(x: number, y: number, p: Pt[]): number {
-    const { w, h } = this.map, e = 0.6;
-    const inside = polyDist(Math.max(0.02, Math.min(w - 0.02, x)), Math.max(0.02, Math.min(h - 0.02, y)), p) < 0;
-    let d = 40;
-    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-      const a = p[j], b = p[i];
-      if ((a[0] <= e && b[0] <= e) || (a[1] <= e && b[1] <= e) || (a[0] >= w - e && b[0] >= w - e) || (a[1] >= h - e && b[1] >= h - e)) continue;
-      d = Math.min(d, lineDist(x, y, [a, b]));
-    }
-    return inside ? -d : d;
   }
 
   /** Beyond the border, things carry straight on with a lazy bend. The ground shader does exactly the same. */
@@ -117,6 +105,41 @@ export class Land {
   dispose(): void {
     this.tex.dispose();
   }
+}
+
+/**
+ * Signed distance to a closed shape, negative inside, quick enough to ask for every point on the map. Answers `far`
+ * when the shape is certainly further off than that. Given a field size, edges along its border do not count, so that
+ * rivers can run on beyond it.
+ */
+function outline(p: Pt[], w = 0, h = 0): (x: number, y: number, far: number) => number {
+  const n = p.length, e = 0.6, ax = new Float64Array(n), ay = new Float64Array(n), dx = new Float64Array(n), dy = new Float64Array(n), il = new Float64Array(n);
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const a = p[j], b = p[i];
+    ax[i] = a[0]; ay[i] = a[1]; dx[i] = b[0] - a[0]; dy[i] = b[1] - a[1];
+    const off = w > 0 && ((a[0] <= e && b[0] <= e) || (a[1] <= e && b[1] <= e) || (a[0] >= w - e && b[0] >= w - e) || (a[1] >= h - e && b[1] >= h - e));
+    il[i] = off ? -1 : 1 / Math.max(1e-9, dx[i] * dx[i] + dy[i] * dy[i]);
+    x0 = Math.min(x0, b[0]); x1 = Math.max(x1, b[0]); y0 = Math.min(y0, b[1]); y1 = Math.max(y1, b[1]);
+  }
+  return (x, y, far) => {
+    const bx = Math.max(x0 - x, 0, x - x1), by = Math.max(y0 - y, 0, y - y1);
+    if (far > 0 && bx * bx + by * by > far * far) return far;
+    const qx = w > 0 ? Math.max(0.02, Math.min(w - 0.02, x)) : x, qy = w > 0 ? Math.max(0.02, Math.min(h - 0.02, y)) : y;
+    let best = 1600, inside = false;
+    for (let i = 0; i < n; i++) {
+      const ya = ay[i], yb = ya + dy[i];
+      if (yb > qy !== ya > qy && qx < (dx[i] * (qy - ya)) / dy[i] + ax[i]) inside = !inside;
+      if (il[i] < 0) continue;
+      const px = x - ax[i], py = y - ya;
+      let t = (px * dx[i] + py * dy[i]) * il[i];
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = px - dx[i] * t, ey = py - dy[i] * t, d = ex * ex + ey * ey;
+      if (d < best) best = d;
+    }
+    const d = Math.sqrt(best);
+    return inside ? -d : d;
+  };
 }
 
 export function houseDist(x: number, y: number, b: { x: number; y: number; w: number; h: number }): number {

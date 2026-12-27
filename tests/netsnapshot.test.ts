@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../src/maps.ts';
 import type { MapDef } from '../src/sim/mapdef.ts';
+import { Rng } from '../src/sim/rng.ts';
 import { Sim, type MatchSetup, type RamInput } from '../src/sim/sim.ts';
 
 const wander = (seat: number, tick: number): RamInput => {
@@ -53,4 +54,15 @@ describe('snapshot', () => {
     expect(s.restore(odd)).toBe(false);
     expect(s.hash()).toBe(was);
   });
+  it('comes to no harm from a snapshot full of wild numbers', () => {
+    const rng = new Rng(3), wild = [1e300, -1e300, 1e9, -1, 0, 5000];
+    for (let k = 0; k < 24; k++) {
+      const s = new Sim(cases[0][1]), b = s.snapshot(), v = new DataView(b.buffer), rams = s.rams.length * 8;
+      if (k % 2) for (let i = 0; i < rams; i++) v.setFloat64(32 + i * 8, wild[rng.int(6)], true);
+      else for (let i = 0; i < 400; i++) v.setFloat32(400 + rng.int((b.length - 400) >> 2) * 4, Math.fround(wild[rng.int(6)] / 1e270), true);
+      if (k % 3 === 0) v.setInt32(8, 2147483000, true);
+      if (s.restore(b)) go(s, 10);
+      expect(Number.isInteger(s.hash())).toBe(true);
+    }
+  }, 60000);
 });

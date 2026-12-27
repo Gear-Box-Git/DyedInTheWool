@@ -29,6 +29,8 @@ export interface LobbyModel {
   readonly teams: boolean;
   /** Computer rams the host has added, 0 to 3. */
   readonly computers: number;
+  /** How good they are, 0 to 3. */
+  readonly level: number;
   readonly canStart: boolean;
   /** Where to read this player's stick from while a match runs. */
   setRead(f: () => RamInput): void;
@@ -44,9 +46,12 @@ export interface LobbyModel {
   setQuick(on: boolean): void;
   setTeams(on: boolean): void;
   setComputers(n: number): void;
+  setLevel(n: number): void;
   start(): void;
   /** After a match, everyone back at the gate. */
   backToRoom(): void;
+  /** The same, and ready for the next match, which starts once everyone has asked for it. */
+  rematch(): void;
   /** Playing without the code service, by passing two texts back and forth. Null or false if it did not work. */
   makeInvite(name: string): Promise<string | null>;
   acceptInvite(text: string, name: string): Promise<string | null>;
@@ -66,8 +71,8 @@ export function createOfflineLobby(): LobbyModel {
   let error = '';
   const no = () => { error = 'Online play is not in this build.'; subs.forEach((f) => f()); };
   return {
-    state: 'closed', status: '', get error() { return error; }, isHost: false, code: '', link: '', seats: [], mapId: '', quick: false, teams: false, computers: 0, canStart: false,
-    setRead() {}, host: no, join: no, leave() { error = ''; }, setReady() {}, setColour() {}, canWear: () => false, kick() {}, setMap() {}, setQuick() {}, setTeams() {}, setComputers() {}, start() {}, backToRoom() {},
+    state: 'closed', status: '', get error() { return error; }, isHost: false, code: '', link: '', seats: [], mapId: '', quick: false, teams: false, computers: 0, level: 1, canStart: false,
+    setRead() {}, host: no, join: no, leave() { error = ''; }, setReady() {}, setColour() {}, canWear: () => false, kick() {}, setMap() {}, setQuick() {}, setTeams() {}, setComputers() {}, setLevel() {}, start() {}, backToRoom() {}, rematch() {},
     async makeInvite() { no(); return null; }, async acceptInvite() { no(); return null; }, async acceptReply() { return false; },
     onChange(f) { subs.add(f); return () => { subs.delete(f); }; },
     onStart() { return () => {}; },

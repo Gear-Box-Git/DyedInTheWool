@@ -1,10 +1,10 @@
 import type { Bot, MatchConfig } from '../contracts.ts';
 import { FlowField } from '../sim/flow.ts';
-import { polyDist } from '../sim/terrain.ts';
+import { polyDist, type Terrain } from '../sim/terrain.ts';
 import { tideWarning } from '../sim/mapdef.ts';
 import { TICK_RATE } from '../sim/params.ts';
 import { Rng } from '../sim/rng.ts';
-import { COLOURS, LOOSE, type RamInput, type Sim } from '../sim/sim.ts';
+import { BLOCK, COLOURS, LOOSE, type RamInput, type Sim } from '../sim/sim.ts';
 
 /**
  * Computer rams. A bot sees the match the way a person does: it glances at the field a few times a second,
@@ -12,7 +12,7 @@ import { COLOURS, LOOSE, type RamInput, type Sim } from '../sim/sim.ts';
  * Bots run inside the shared match online, so the maths rule of src/sim applies here too.
  */
 
-interface Skill {
+export interface Skill {
   /** Ticks between glances. What is acted on is always the glance before, so this is also the reaction time. */
   every: number;
   /** How far the stick is pushed. */
@@ -30,31 +30,28 @@ interface Skill {
   apart: number;
   /** Chance of ringing when it runs away. */
   bellFlee: number;
-  /** Also rings to cross the hill for loose sheep. */
-  bellGraze: boolean;
   /** Backs off when a fight goes badly. */
   retreats: boolean;
+  /** Keeps out of the way of a flock when its own is less than this share of it. */
+  wary: number;
   /** Notices gates, stragglers and the tide. */
   reads: boolean;
-  /** Once flocks touch, feels along the front for the spot to stand where most of its flock shoves straight on. */
-  feels: boolean;
+  /** Seconds of shoving with nothing to show for it before it tries something else. */
+  patience: number;
   /** Waits behind gaps for a bigger rival to squeeze through. */
   traps: boolean;
   /** Picks fights by weakness, joins other people's fights, and plays the clock. */
   wily: boolean;
 }
-const NONE = { bell: 0, bellFlee: 0, bellGraze: false, apart: 24, hold: 0.28, need: 0.7, retreats: false, reads: false, feels: false, traps: false, wily: false };
+const NONE = { bell: 0, bellFlee: 0, apart: 24, hold: 0.28, need: 0.7, retreats: false, wary: 0, reads: false, patience: 14, traps: false, wily: false };
 const SKILLS: Skill[] = [
-  { ...NONE, every: 27, pace: 0.55, slop: 6, wrap: 0 },
-  { ...NONE, every: 16, pace: 0.95, slop: 2.5, wrap: 0.45, need: 0.85, bell: 0.1 },
-  { ...NONE, every: 11, pace: 1, slop: 1.5, wrap: 0.9, bell: 0.7, bellFlee: 0.4, need: 0.8, retreats: true, reads: true },
-  { every: 8, pace: 1, slop: 0.7, wrap: 1, bell: 1, bellFlee: 1, bellGraze: true, apart: 24, hold: 0.4, need: 0.8, retreats: true, reads: true, feels: true, traps: true, wily: true },
+  { ...NONE, every: 27, pace: 0.5, slop: 6, wrap: 0 },
+  { ...NONE, every: 24, pace: 0.7, slop: 4, wrap: 0.45, need: 0.85, bell: 0.1, wary: 0.4 },
+  { ...NONE, every: 17, pace: 0.8, slop: 2.8, wrap: 0.9, bell: 0.7, bellFlee: 0.4, need: 0.8, retreats: true, wary: 0.6, reads: true, patience: 8 },
+  { every: 8, pace: 1, slop: 0.7, wrap: 1, bell: 1, bellFlee: 0.4, apart: 24, hold: 0.22, need: 0.8, retreats: true, wary: 0.6, reads: true, patience: 8, traps: true, wily: true },
 ];
 
 type Mode = 'gather' | 'wander' | 'head' | 'round' | 'close' | 'snipe' | 'away' | 'trap';
-
-/** Side of a square used for counting sheep. */
-const BLOCK = 4;
 
 const COMPASS = [[1, 0], [0.707, 0.707], [0, 1], [-0.707, 0.707], [-1, 0], [-0.707, -0.707], [0, -1], [0.707, -0.707]];
 
@@ -77,8 +74,46 @@ interface Glance {
 }
 const emptyFlock = (): Flock => ({ n: 0, x: 0, y: 0, r: 0, dye: 1, ramX: 0, ramY: 0 });
 
-export function createBot(config: MatchConfig, seat: number): Bot {
-  return new Ram(config, seat);
+/** What a ram can tell from the map alone. Every bot in a match shares one survey. */
+interface Lay {
+  base: Float32Array;
+  /** Cells with walls or water close on both sides. */
+  choke: Uint8Array;
+  /** Cells the tide will cover. */
+  floods: Uint8Array | null;
+}
+const LAY = new WeakMap<Terrain, Lay>();
+function survey(sim: Sim): Lay {
+  const t = sim.terrain, w = t.gw, h = t.gh, g = w * h, q = 0.70710678;
+  const base = new Float32Array(g), choke = new Uint8Array(g), floods = sim.map.tide ? new Uint8Array(g) : null;
+  let from = 1;
+  const reach = (x: number, y: number, dx: number, dy: number): number => {
+    for (let k = from; k <= 6; k++) if (t.at(x + dx * k, y + dy * k, t.dry) < 0.2) return k;
+    return 99;
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = y * w + x, px = x + 0.5, py = y + 0.5, d = t.at(px, py, t.dry);
+      // A ram is wider than a sheep, so keep its path well off the walls.
+      base[k] = d < 0.9 ? 14 : d < 1.8 ? 1.8 : 1;
+      if (d > 0.2 && d < 5) {
+        // Nothing can be nearer than the nearest edge.
+        from = Math.max(1, Math.floor(d - 0.2));
+        if (reach(px, py, 1, 0) + reach(px, py, -1, 0) <= 9 || reach(px, py, 0, 1) + reach(px, py, 0, -1) <= 9
+          || reach(px, py, q, q) + reach(px, py, -q, -q) <= 9 || reach(px, py, q, -q) + reach(px, py, -q, q) <= 9) choke[k] = 1;
+      }
+      if (floods) {
+        let l = -1e9;
+        for (const p of sim.map.land ?? []) l = Math.max(l, -polyDist(px, py, p));
+        if (l < 0.4) floods[k] = 1;
+      }
+    }
+  return { base, choke, floods };
+}
+
+/** `tweak` changes single numbers of the level's skill, to try things out (scripts/spar.ts). */
+export function createBot(config: MatchConfig, seat: number, tweak?: Partial<Skill>): Bot {
+  return new Ram(config, seat, tweak);
 }
 
 class Ram implements Bot {
@@ -94,9 +129,7 @@ class Ram implements Bot {
   private from!: FlowField;
   private cost!: Float32Array;
   private base!: Float32Array;
-  /** Cells with walls or water close on both sides. */
   private choke!: Uint8Array;
-  /** Cells the tide will cover. */
   private floods!: Uint8Array | null;
   private bw = 0;
   private bh = 0;
@@ -126,34 +159,41 @@ class Ram implements Bot {
   private sy = 0;
   /** Flock size a few seconds ago, to notice a fight going badly. */
   private readonly past: number[] = [];
-  /** Places where the two flocks touch: x, y, direction to them, weight. */
-  private readonly front = new Float32Array(5 * 700);
+  /** Flock size and tick when a fight last got anywhere, and the tick until which it has had enough of fighting. */
+  private markN = 0;
+  private markT = 0;
+  private bored = 0;
+  /** Our sheep on each of the eight sides of the rival. */
+  private readonly held = new Float32Array(8);
   private stillX = 0;
   private stillY = 0;
   private stillT = 0;
 
-  constructor(config: MatchConfig, seat: number) {
+  constructor(config: MatchConfig, seat: number, tweak?: Partial<Skill>) {
     const s = config.seats[seat];
     this.seat = seat;
     this.me = s.colour;
     this.ally = config.seats.findIndex((o, i) => i !== seat && o.colour === s.colour);
     const level = s.driver.kind === 'bot' ? s.driver.level : 1;
-    this.skill = SKILLS[level] ?? SKILLS[1];
+    this.skill = { ...(SKILLS[level] ?? SKILLS[1]), ...tweak };
     this.sleepy = level === 0;
     this.rng = new Rng((Math.imul(config.seed | 0, 0x9e3779b1) ^ Math.imul(seat + 1, 0x85ebca6b)) | 0);
   }
 
   // ------------------------------------------------------------------ looking
 
+  ready(sim: Sim): void {
+    if (this.sim !== sim) this.setUp(sim);
+  }
   private setUp(sim: Sim): void {
     this.sim = sim;
     const t = sim.terrain, w = t.gw, h = t.gh, g = w * h;
     this.to = new FlowField(t);
     this.from = new FlowField(t);
     this.cost = new Float32Array(g);
-    this.base = new Float32Array(g);
-    this.choke = new Uint8Array(g);
-    this.floods = sim.map.tide ? new Uint8Array(g) : null;
+    let l = LAY.get(t);
+    if (!l) LAY.set(t, (l = survey(sim)));
+    this.base = l.base; this.choke = l.choke; this.floods = l.floods;
     this.bw = Math.ceil(w / BLOCK);
     this.bh = Math.ceil(h / BLOCK);
     const make = (): Glance => ({
@@ -162,26 +202,6 @@ class Ram implements Bot {
     });
     this.seen = make();
     this.next = make();
-    const reach = (x: number, y: number, dx: number, dy: number): number => {
-      for (let k = 1; k <= 6; k++) if (t.at(x + dx * k, y + dy * k, t.dry) < 0.2) return k;
-      return 99;
-    };
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const k = y * w + x, px = x + 0.5, py = y + 0.5, d = t.at(px, py, t.dry);
-        // A ram is wider than a sheep, so keep its path well off the walls.
-        this.base[k] = d < 0.9 ? 14 : d < 1.8 ? 1.8 : 1;
-        if (d > 0.2 && d < 5) {
-          const q = 0.70710678;
-          if (reach(px, py, 1, 0) + reach(px, py, -1, 0) <= 9 || reach(px, py, 0, 1) + reach(px, py, 0, -1) <= 9
-            || reach(px, py, q, q) + reach(px, py, -q, -q) <= 9 || reach(px, py, q, -q) + reach(px, py, -q, q) <= 9) this.choke[k] = 1;
-        }
-        if (this.floods) {
-          let l = -1e9;
-          for (const p of sim.map.land ?? []) l = Math.max(l, -polyDist(px, py, p));
-          if (l < 0.4) this.floods[k] = 1;
-        }
-      }
     const r = sim.rams[this.seat];
     this.gx = this.stillX = r.x;
     this.gy = this.stillY = r.y;
@@ -294,6 +314,21 @@ class Ram implements Bot {
     const { skill } = this, g = this.seen, left = sim.timeLeft;
     const losing = this.past.length > 4 && this.past[0] > 40 && sim.counts[this.me] < this.past[0] * 0.86;
 
+    // Much the smaller, with a big flock bearing down: be somewhere else.
+    const small = this.outweighed(sim, me), fighting = this.mode === 'round' || this.mode === 'close' || this.mode === 'head';
+    // A stand-off with nothing in it: go and get some loose sheep, or have another go from the open side.
+    const n = sim.counts[this.me];
+    if (!fighting || n > this.markN * 1.05 || n < this.markN * 0.95 || this.threat(me) < 40) { this.markN = n; this.markT = sim.tick; }
+    if (sim.tick - this.markT > skill.patience * TICK_RATE) {
+      this.markT = sim.tick;
+      if (this.graze(sim)) { this.start('gather', 7, sim); this.bored = sim.tick + 7 * TICK_RATE; this.graze(sim); return; }
+      this.faceOpenSide(sim, g.flocks[this.foe]);
+      this.start('round', 7, sim);
+      this.chase(sim, me, 0);
+      return;
+    }
+    if (small && left > 40 && this.mode !== 'away' && this.threat(me) > me.n * 0.5) { this.flee(sim, 3); return; }
+
     // An idea in progress is followed through, unless it has plainly run its course.
     if (sim.tick < this.until) {
       const age = (sim.tick - this.since) / TICK_RATE;
@@ -303,10 +338,11 @@ class Ram implements Bot {
         else if (skill.retreats && losing && age > 2 && f.n > me.n * 0.7 && this.anyLoose(sim) !== 0 && left > 14) { this.flee(sim, 4.5); return; }
         else { this.chase(sim, me, age); return; }
       } else if (this.mode === 'gather') {
-        const p = skill.wily || skill.reads ? this.pickFight(sim, me) : -1;
+        const p = (skill.wily || skill.reads) && sim.tick > this.bored ? this.pickFight(sim, me) : -1;
         if (p < 0 && this.graze(sim)) return;
         this.until = 0;
       } else if (this.mode === 'away') {
+        if (small && age > 0.8 && this.threat(me) > me.n * 0.5) { this.flee(sim, 3); return; }
         if (me.dye > 0.93 && age > 2) this.until = 0;
         else return;
       } else if (this.mode === 'trap') {
@@ -326,12 +362,19 @@ class Ram implements Bot {
     if (foe >= 0) { this.engage(sim, me, foe); return; }
     if (this.graze(sim)) { this.start('gather', 5, sim); this.graze(sim); return; }
     if (skill.reads && this.snipe(sim, me)) { this.start('snipe', 5, sim); this.snipe(sim, me); return; }
+    // Too small to win a fair fight, but there is time. Keep away and wait for them to string out.
+    if (small && left > 40) { this.flee(sim, 2.5); return; }
     // Nothing loose is left and nobody is weak. Fight anyway: standing about has never won a match.
     const any = this.nearestFoe(sim, me);
     if (any >= 0) this.engage(sim, me, any);
     else { this.start('wander', 2, sim); this.roam(sim, 20); }
   }
 
+  /** True when the nearest rival flock is far bigger than ours. */
+  private outweighed(sim: Sim, me: Flock): boolean {
+    const c = this.skill.wary > 0 ? this.nearestFoe(sim, me) : -1;
+    return c >= 0 && this.seen.flocks[this.me].n < this.skill.wary * this.seen.flocks[c].n;
+  }
   private leading(sim: Sim): boolean {
     for (const c of sim.colours) if (c !== this.me && sim.counts[c] * 1.04 >= sim.counts[this.me]) return false;
     return true;
@@ -402,10 +445,10 @@ class Ram implements Bot {
     const f = this.seen.flocks[foe];
     this.foe = foe;
     const dx = f.x - me.x, dy = f.y - me.y, l = Math.sqrt(dx * dx + dy * dy);
-    if (l > 0.5) { this.ux = dx / l; this.uy = dy / l; }
+    if (l > 5) { this.ux = dx / l; this.uy = dy / l; } else this.faceOpenSide(sim, f);
     // Two rams of one colour: one leans on the front while the other goes round the back.
     if (this.ally >= 0 && this.skill.reads && this.seat < this.ally) this.start('head', 7, sim);
-    else if (this.rng.next() < this.skill.wrap && l > 5) this.start('round', 5 + l / 6 + f.r / 3, sim);
+    else if (this.rng.next() < this.skill.wrap) this.start('round', 5 + l / 6 + f.r / 3, sim);
     else this.start('head', this.rng.range(4, 7), sim);
     this.chase(sim, me, 0);
   }
@@ -413,7 +456,6 @@ class Ram implements Bot {
   /** Keep the goal of a fight up to date as the rival moves. */
   private chase(sim: Sim, me: Flock, age: number): void {
     const f = this.seen.flocks[this.foe];
-    if (this.skill.feels && this.press(sim, me)) return;
     if (this.mode === 'snipe') { if (!this.snipe(sim, me)) this.until = 0; return; }
     if (this.mode === 'round') {
       const out = f.r + 5;
@@ -428,10 +470,7 @@ class Ram implements Bot {
         this.start('close', 7, sim);
       } else {
         this.aim(sim, f.x + this.ux * out, f.y + this.uy * out);
-        const d = this.reach(this.gx, this.gy);
-        // Ring to get there first: worth it while most of the flock is still on its way and not yet shoving.
-        const ax = f.x - me.x, ay = f.y - me.y, apart = Math.sqrt(ax * ax + ay * ay) - f.r - me.r;
-        if (d > 14 && apart > this.skill.apart && this.rng.next() < this.skill.bell * 0.4) this.wantBell = true;
+        this.ringBell(sim, me, f);
         return;
       }
     }
@@ -440,56 +479,34 @@ class Ram implements Bot {
     if (this.reach(f.x, f.y) > 16 && this.rng.next() < this.skill.bell * 0.15) this.wantBell = true;
   }
 
+  /** Ring to get there first: worth it while most of the flock is still on its way and not yet shoving. */
+  private ringBell(sim: Sim, me: Flock, f: Flock): void {
+    if (this.mode !== 'round' || sim.rams[this.seat].cool > 0) return;
+    const ax = f.x - me.x, ay = f.y - me.y, apart = Math.sqrt(ax * ax + ay * ay) - f.r - me.r;
+    if (this.reach(this.gx, this.gy) > 14 && apart > this.skill.apart && this.rng.next() < this.skill.bell * 0.4) this.wantBell = true;
+  }
+
   /**
-   * Try a ring of places to stand and pick the one that puts most weight straight into the rival's front.
-   * False when the flocks are not touching.
+   * Face the side of the rival flock with fewest of our own sheep on it, out of eight. Walls and water count as
+   * ours: they hold sheep in just as well.
    */
-  private press(sim: Sim, me: Flock): boolean {
-    const { bw, bh } = this, mine = this.seen.blocks[this.me], front = this.front;
-    let k = 0, weight = 0;
-    for (const c of sim.colours) {
-      if (c === this.me) continue;
-      const theirs = this.seen.blocks[c], f = this.seen.flocks[c];
-      if (f.n < 6) continue;
-      for (let j = 0; j < bh; j++)
-        for (let i = 0; i < bw; i++) {
-          const a = mine[j * bw + i];
-          if (a < 2) continue;
-          for (let v = -1; v <= 1; v++)
-            for (let u = -1; u <= 1; u++) {
-              const x = i + u, y = j + v;
-              if (x < 0 || y < 0 || x >= bw || y >= bh || (!u && !v)) continue;
-              const b = theirs[y * bw + x];
-              if (b < 2 || k + 5 > front.length) continue;
-              const l = u && v ? 0.70710678 : 1, w = Math.min(a, b) * l;
-              front[k++] = (i + 0.5) * BLOCK; front[k++] = (j + 0.5) * BLOCK;
-              front[k++] = u * l; front[k++] = v * l;
-              front[k++] = w;
-              weight += w;
-            }
-        }
-    }
-    if (weight < Math.min(60, me.n * 0.15)) return false;
-    const f = this.seen.flocks[this.foe];
-    let bs = -1e9, bx = this.gx, by = this.gy;
-    for (let q = -1; q < 25; q++) {
-      let x = this.gx, y = this.gy;
-      if (q >= 0) {
-        const ring = q === 24 ? 0 : (Math.floor(q / 8) + 1) * 0.5, c = COMPASS[q & 7];
-        x = f.x + c[0] * (f.r * ring + ring * 3); y = f.y + c[1] * (f.r * ring + ring * 3);
-        if (x < 3 || y < 3 || x > sim.map.w - 3 || y > sim.map.h - 3 || this.reach(x, y) > 1e8) continue;
+  private faceOpenSide(sim: Sim, f: Flock): void {
+    const b = this.seen.blocks[this.me], held = this.held;
+    for (let k = 0; k < 8; k++) held[k] = this.rng.next();
+    for (let j = 0; j < this.bh; j++)
+      for (let i = 0; i < this.bw; i++) {
+        const n = b[j * this.bw + i];
+        if (!n) continue;
+        const x = (i + 0.5) * BLOCK - f.x, y = (j + 0.5) * BLOCK - f.y;
+        for (let k = 0; k < 8; k++) if (x * COMPASS[k][0] + y * COMPASS[k][1] > f.r * 0.4) held[k] += n;
       }
-      let s = 0;
-      for (let e = 0; e < k; e += 5) {
-        const rx = x - front[e], ry = y - front[e + 1], d = Math.sqrt(rx * rx + ry * ry) + 0.5;
-        s += front[e + 4] * Math.max(0.06, (rx * front[e + 2] + ry * front[e + 3]) / d);
-      }
-      if (q < 0) s *= 1.05;
-      s -= weight * 0.004 * this.reach(x, y);
-      if (s > bs) { bs = s; bx = x; by = y; }
+    let best = -1;
+    for (let k = 0; k < 8; k++) {
+      const x = f.x + COMPASS[k][0] * (f.r + 5), y = f.y + COMPASS[k][1] * (f.r + 5);
+      if (x < 2 || y < 2 || x > sim.map.w - 2 || y > sim.map.h - 2 || this.reachNear(x, y) > 1e8) continue;
+      if (best < 0 || held[k] < held[best]) best = k;
     }
-    if (bx !== this.gx || by !== this.gy) { this.ox = this.oy = 0; this.aim(sim, bx, by); }
-    return true;
+    if (best >= 0) { this.ux = COMPASS[best][0]; this.uy = COMPASS[best][1]; }
   }
 
   /** Head for the best clump of loose sheep. False if there is nothing worth walking to. */
@@ -532,7 +549,6 @@ class Ram implements Bot {
     if (bi < 0 || bs < (this.sleepy ? 0.02 : 0.12)) return false;
     const x = ((bi % bw) + 0.5) * BLOCK, y = (Math.floor(bi / bw) + 0.5) * BLOCK;
     this.aim(sim, x, y);
-    if (this.skill.bellGraze && me.n > 60 && this.reach(x, y) > 18 && this.threat(me) < 30) this.wantBell = true;
     return true;
   }
 
@@ -660,11 +676,15 @@ class Ram implements Bot {
     cost.set(base);
     if (!this.skill.reads) return;
     if (floods && this.warning(sim) < 7) for (let k = 0; k < cost.length; k++) if (floods[k]) cost[k] += 12;
-    const mine = sim.depth[this.me];
+    const mine = sim.depth[this.me], w = this.from.w;
     for (const c of sim.colours) {
       if (c === this.me) continue;
       const d = sim.depth[c];
-      for (let k = 0; k < cost.length; k++) if (choke[k] && d[k] > 40 + mine[k]) cost[k] += 6;
+      for (let k = 0; k < cost.length; k++)
+        if (choke[k]) {
+          const b = ((((k / w) | 0) / BLOCK) | 0) * this.bw + (((k % w) / BLOCK) | 0);
+          if (d[b] > 3 + mine[b]) cost[k] += 6;
+        }
     }
   }
 
@@ -688,7 +708,7 @@ class Ram implements Bot {
   }
 
   think(sim: Sim): RamInput {
-    if (this.sim !== sim) this.setUp(sim);
+    this.ready(sim);
     const r = sim.rams[this.seat];
     if (sim.out[this.me] || sim.phase === 'over') return { x: 0, y: 0, bell: false };
     if ((sim.tick + this.seat * 3) % this.skill.every === 0) {
@@ -711,6 +731,11 @@ class Ram implements Bot {
       if (d < 2) push *= d / 2;
     } else if (this.to.sample(r.x, r.y)) { dx = this.to.ox; dy = this.to.oy; }
     else { dx /= d; dy /= d; }
+    // Running away is no use if the flock is left behind.
+    if (this.mode === 'away' && !this.sleepy) {
+      const m = this.seen.mine, ex = m.x - r.x, ey = m.y - r.y;
+      if (ex * ex + ey * ey > (m.r + 6) * (m.r + 6)) push *= 0.75;
+    }
     // A thumb does not jump from one side of the stick to the other.
     this.sx += (dx * push - this.sx) * 0.35;
     this.sy += (dy * push - this.sy) * 0.35;

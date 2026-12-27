@@ -123,6 +123,12 @@ export class Effects {
     w.mat.uniforms.uTint.value.setRGB(...tint);
   }
 
+  /** Forget everything in the air. */
+  clear(): void {
+    this.last = -9;
+    for (const w of this.waves) w.born = -9;
+  }
+
   setQuality(q: Quality): void { this.share = q === 'low' ? 0.5 : 1; }
 
   update(dt: number): void {

@@ -20,10 +20,13 @@ export const isHuman = (r: Role) => r !== 'off' && !isBot(r);
 export function newPlan(mode: Mode, mapId: string, colour: number, pads: string[], touch = false): Plan {
   const seats: Role[] = ['off', 'off', 'off', 'off'];
   const devices = [...pads, ...(touch ? ['touch'] : []), 'keys1', 'keys2', 'keys3', 'keys4'];
+  // Nobody holds a keyboard up to a phone. One person and computers, until something is plugged in.
+  const second = touch && !pads.length ? 'bot1' : devices[1];
   let teamColours: [number, number] = [0, 1];
-  if (mode === 'solo') { seats.fill('bot1'); seats[colour] = 'any'; }
-  else if (mode === 'sofa') { seats[0] = devices[0]; seats[1] = devices[1]; seats[2] = 'bot1'; }
-  else { seats[0] = devices[0]; seats[1] = devices[1]; seats[2] = seats[3] = 'bot1'; teamColours = [colour, colour === 1 ? 0 : 1]; }
+  // Two of the three go easy on whoever has just arrived.
+  if (mode === 'solo') { seats.fill('bot0'); seats[(colour + 1) % 4] = 'bot1'; seats[colour] = 'any'; }
+  else if (mode === 'sofa') { seats[0] = devices[0]; seats[1] = second; seats[2] = 'bot1'; }
+  else { seats[0] = devices[0]; seats[1] = second; seats[2] = seats[3] = 'bot1'; teamColours = [colour, colour === 1 ? 0 : 1]; }
   return { mode, mapId, seats, teamColours, quick: false };
 }
 export const seatColour = (p: Plan, seat: number) => (p.mode === 'teams' ? p.teamColours[seat < 2 ? 0 : 1] : seat);

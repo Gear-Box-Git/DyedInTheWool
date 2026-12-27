@@ -60,6 +60,6 @@ describe('computer rams', () => {
 
   it('use no maths that differs between browsers', () => {
     const code = readFileSync('src/game/bots.ts', 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
-    expect(code).not.toMatch(/Math\.(sin|cos|tan|atan2?|hypot|pow|exp|log\w*|random|cbrt|asin|acos)\b|Date\b|\*\*|performance|process/);
+    expect(code).not.toMatch(/Math\.(?!(?:abs|ceil|floor|imul|max|min|round|sqrt)\b)|Date\b|\*\*|performance|process/);
   });
 });

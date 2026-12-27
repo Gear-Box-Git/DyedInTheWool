@@ -87,7 +87,7 @@ const LAND = /* glsl */ `
     float path = f.g - uSink;
     // Just before the flood the water starts to nibble at the paths.
     float nibble = uWarn * ( .22 + .2 * sin( t * 5. + ( p.x + p.y ) * .7 ) );
-    float s = smax( f.r, path - nibble, .9 ) + lap;
+    float s = smax( f.r, path - nibble, 2.6 ) + lap;
     // Sand, with grass on the middle of each island.
     float dune = smoothstep( 1.1, 3.1, land + ( n1.g - .5 ) * 2.4 );
     vec3 sand = uSand * ( .9 + .2 * n3.b );
@@ -115,7 +115,7 @@ const LAND = /* glsl */ `
     col = mix( col, water, under );
     float crest = smoothstep( .07, .0, abs( w1.g * .55 + w2.r * .45 - .52 ) ) * under * smoothstep( .5, 3., depth );
     crest *= smoothstep( .45, .75, w2.b );
-    col = mix( col, vec3( .5, .76, .8 ), crest * .12 );
+    col = mix( col, vec3( .5, .76, .8 ), crest * .06 );
     gGlow += uSunColour * crest * smoothstep( .62, .8, w2.b ) * .025;
   #else
     col = grass( p, f, n1, n3 );
@@ -147,7 +147,7 @@ const LAND = /* glsl */ `
           float edge = depth - .3 + ( w2.g - .5 ) * .35;
           col = mix( col, vec3( .8, .9, .88 ), smoothstep( .13, .0, edge ) * .5 );
           float streak = smoothstep( .1, .0, abs( w1.g * .6 + w2.r * .4 - .52 ) );
-          col = mix( col, vec3( .55, .78, .82 ), streak * smoothstep( .4, .7, w2.b ) * .16 );
+          col = mix( col, vec3( .55, .78, .82 ), streak * smoothstep( .4, .7, w2.b ) * .08 );
           gGlow += uSunColour * streak * smoothstep( .62, .8, w2.b ) * .035;
           // The far bank throws a little shade on the water.
           col *= mix( .72, 1., smoothstep( .25, .8, depth ) );
@@ -254,7 +254,7 @@ export function makeTufts(land: Land, rng: Rng, noiseAt: (u: number, v: number) 
     mesh.setColorAt(i, K.copy(lo).lerp(hi, t));
   });
   mesh.receiveShadow = true;
-  mesh.castShadow = q === 'high';
+  // Blades throw no shadow: thousands of tiny ones only turn the whole field dull.
   mesh.frustumCulled = false;
   if (q === 'low') return [mesh];
 
