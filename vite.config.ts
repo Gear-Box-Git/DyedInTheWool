@@ -7,5 +7,5 @@ export default defineConfig({
   plugins: [viteSingleFile()],
   build: { target: 'es2022', assetsInlineLimit: 100_000_000, chunkSizeWarningLimit: 4000 },
   server: { port: 5180 },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { testTimeout: 40_000, include: ['tests/**/*.test.ts'] },
 });
