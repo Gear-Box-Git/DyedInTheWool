@@ -512,7 +512,7 @@ export class Lobby {
   private obstacle(): string {
     if (this.status === 'opening') return 'Just a moment.';
     if (this.match && !this.match.over) return 'A match is on.';
-    if (this.members.size === 0) return 'Nobody else is here yet.';
+    if (this.members.size === 0) return this.code ? 'Nobody else is here yet. Send a friend the link.' : 'Nobody else is here yet.';
     const slow = this.players.filter((p) => p !== this.players[0] && !p.ready).map((p) => p.name);
     if (slow.length) return `Waiting for ${slow.join(' and ')} to be ready.`;
     const p = plan(this.players, this.settings, 0, 1, 0);

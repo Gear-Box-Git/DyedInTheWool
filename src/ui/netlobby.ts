@@ -48,7 +48,7 @@ export function lobbyModel(net: NetLobby): LobbyModel {
   };
   return {
     get state() { const s = net.state.status; return s === 'idle' ? 'closed' : s === 'opening' || s === 'joining' ? 'opening' : s === 'playing' ? 'starting' : 'open'; },
-    get status() { const s = net.state; return s.notice || (s.status === 'lobby' && s.role === 'host' ? s.why : ''); },
+    get status() { const s = net.state, me = s.players.find((p) => p.me); if (s.role === 'guest' && me && s.notice === `${me.name} is here.`) return me.ready ? 'You are in. The host starts the match.' : 'You are in. Say when you are ready.'; return s.notice || (s.status === 'lobby' && s.role === 'host' ? s.why : ''); },
     get error() { return net.state.error; },
     get isHost() { return net.state.role === 'host'; },
     get code() { return net.state.code; },
