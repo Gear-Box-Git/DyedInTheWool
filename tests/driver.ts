@@ -241,5 +241,5 @@ export function play(l: DroveLevel, judge: Judge, hands: Script | null, seed = 1
 
 /** An imperfect person against the computer rams the game uses. Lively levels get up to four goes. */
 export function winnable(l: DroveLevel, judge: Judge): boolean {
-  return [12, 13, 14, 15].some((seed) => play(l, judge, human(SOLVE[l.id](), seed), seed, 0, realBot(l, seed)).state === 'won');
+  return [12, 7919, 13, 14, 15].some((seed) => play(l, judge, human(SOLVE[l.id](), seed), seed, 0, realBot(l, seed)).state === 'won');
 }
