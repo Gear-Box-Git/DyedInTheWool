@@ -174,7 +174,7 @@ export const SOLVE: Record<string, () => Script> = {
   'small-beginnings': () => (h, t) => (t < 70 ? gather(h, t) : wrap(h, t)),
   'red-sky': () => wrap,
   'neap-tide': () => (h, t) => (t < 45 && h.sim.loose > 60 ? gather(h, t) : h.wrap(weakest(h))),
-  'the-sea': () => (h, t) => (t < 60 ? gather(h, t) : h.go([92, 40])),
+  'the-sea': () => (h, t) => (h.sim.counts[h.me] < 780 ? (t < 50 ? gather(h, t) : h.wrap(weakest(h))) : h.go([88, 40])),
 };
 
 /** A person who has read nothing: walks to the marked ground, else to the nearest white sheep, else straight at a rival. */
@@ -239,7 +239,7 @@ export function play(l: DroveLevel, judge: Judge, hands: Script | null, seed = 1
   return { ...v, sim };
 }
 
-/** The scripts are plain hands, not good ones, so a level with a lively rival gets three goes. */
+/** An imperfect person against the computer rams the game uses. Lively levels get up to four goes. */
 export function winnable(l: DroveLevel, judge: Judge): boolean {
-  return [11, 12, 13].some((seed) => play(l, judge, SOLVE[l.id](), seed).state === 'won');
+  return [12, 13, 14, 15].some((seed) => play(l, judge, human(SOLVE[l.id](), seed), seed, 0, realBot(l, seed)).state === 'won');
 }

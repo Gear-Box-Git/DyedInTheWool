@@ -320,17 +320,17 @@ export const DROVE: DroveLevel[] = [
   level({
     id: 'the-sea', name: 'The Sea', place: 'The Sea',
     teach: 'Bring them down to the water, all of them, whatever colour they were this morning.',
-    hints: [[1, 'Gather on the way. It is a long road to arrive alone.'], [120, 'Last hour. Get to the shore.']],
-    secs: 180, you: 120, loose: 1500, rivals: [{ flock: 100, bot: 2 }, { flock: 100, bot: 2 }, { flock: 100, bot: 1 }], params: { sundownSeconds: 40 },
+    hints: [[1, 'Gather on the way. It is a long road to arrive alone.'], [130, 'Not long now. Get to the shore.']],
+    secs: 180, you: 120, loose: 1500, rivals: [{ flock: 100, bot: 3 }, { flock: 100, bot: 2 }, { flock: 100, bot: 1 }], params: { sundownSeconds: 40 },
     land: {
       w: 124, h: 70,
       spawns: [[14, 20], [58, 56], [56, 12], [92, 12]],
       water: [[[124, 0], [124, 70], [84, 70], [90, 61], [100, 57], [106, 49], [107, 40], [113, 30], [112, 20], [117, 10], [116, 0]]],
-      walls: [[[34, 0], [36, 14], [30, 25]], [[29, 33], [36, 46], [34, 58]], [[70, 26], [74, 36], [68, 46]]],
+      walls: [[[34, 0], [36, 14], [30, 25]], [[29, 33], [36, 46], [34, 58]], [[63, 27], [67, 36], [61, 45]]],
       houses: [{ x: 48, y: 33, w: 9, h: 6.5 }],
       trees: [[7, 7], [22, 9], [10, 60], [24, 64], [46, 5], [76, 6], [52, 65], [18, 44]],
     },
-    goal: { kind: 'fold', n: 520, fold: { kind: 'circle', x: 92, y: 40, r: 13 } }, stars: ['time', 140, 100],
+    goal: { kind: 'fold', n: 750, fold: { kind: 'circle', x: 88.5, y: 40, r: 16 } }, stars: ['time', 150, 100],
   }),
 ];
 
