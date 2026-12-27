@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sound shed</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; background: #f6f1e3; color: #201a14; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
+      h2 { font-size: 1.05rem; margin: 1.6rem 0 0.4rem; }
+      button { font: inherit; padding: 0.35rem 0.7rem; margin: 0 0.3rem 0.4rem 0; border: 2px solid #201a14; border-radius: 8px; background: #fffaf0; cursor: pointer; }
+      button:hover { background: #f0aa1c; }
+      button:focus-visible { outline: 3px solid #1857b0; outline-offset: 2px; }
+      label { display: inline-block; margin-right: 1.5rem; }
+      canvas { width: 100%; max-width: 672px; background: #6d9440; border-radius: 8px; display: block; }
+      output { font-variant-numeric: tabular-nums; }
+    </style>
+  </head>
+  <body>
+    <h1>Sound shed</h1>
+    <p>Every sound in the game. Click anything to wake the audio.</p>
+    <h2>Volume</h2><div id="vol"></div>
+    <h2>Tunes</h2><div id="music"></div>
+    <h2>Buttons and menus</h2><div id="ui"></div>
+    <h2>A pretend match</h2>
+    <p>You are red. Move the pointer to lead the flock, click the field to ring the bell.</p>
+    <div id="match"></div><canvas width="672" height="378"></canvas><p><output id="say"></output></p>
+    <h2>Single clips, as made</h2><div id="clips"></div>
+    <script type="module" src="./audio.ts"></script>
+  </body>
+</html>
