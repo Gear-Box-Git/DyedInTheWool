@@ -24,8 +24,8 @@ export const MOODS = {
     haze: '#a9c3a0', exposure: 1.0, lamps: 0,
   },
   dusk: {
-    from: 195, height: 23, sun: '#ffcf90', sunPower: 5.2, sky: '#c3cdf2', bounce: '#8a7040', fill: 0.95,
-    haze: '#c9a878', exposure: 1.0, lamps: 1,
+    from: 194, height: 20, sun: '#ffd899', sunPower: 5.2, sky: '#b4bfee', bounce: '#6c7a30', fill: 0.66,
+    haze: '#b0995f', exposure: 1.0, lamps: 1,
   },
   /** Cool early light for the high hills at the start of the drove. */
   dawn: {

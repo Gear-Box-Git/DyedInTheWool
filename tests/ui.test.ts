@@ -46,6 +46,13 @@ describe('controls', () => {
     expect(deadzone(0.1, 0.1)).toEqual([0, 0]);
     expect(Math.hypot(...deadzone(0.7, 0.7))).toBeCloseTo(1);
   });
+  it('turns the stick with the field on a tall screen', () => {
+    const i = new Input();
+    i.active = true;
+    i.turned = () => true;
+    i.key({ code: 'KeyW', repeat: false, preventDefault() {} }, true);
+    expect(i.take('keys1')).toMatchObject({ x: 127, y: 0 });
+  });
   it('walks to the pointer and stops there', () => {
     const i = new Input();
     i.toWorld = (x, y) => ({ x, y });

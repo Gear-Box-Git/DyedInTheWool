@@ -217,7 +217,7 @@ export class FlockLayer implements Layer {
     this.trash.push(this.tex);
     this.uniforms = {
       uFlock: { value: this.tex },
-      uDye: { value: [...DYE, FLEECE].map((c) => new THREE.Vector3(...c)) },
+      uDye: { value: [...DYE, FLEECE].map((c, i) => new THREE.Vector3(...c).multiplyScalar(opts.patterns ? [0.8, 1.35, 1, 0.5, 1][i] : 1)) },
       uTime: { value: 0 },
     };
     const f = () => new Float32Array(n);
