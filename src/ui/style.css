@@ -112,6 +112,8 @@ input[type='text'] { font: 700 1.15rem/1.2 var(--text); color: var(--ink); backg
 .choice { display: flex; gap: .35rem; flex-wrap: wrap; } .line .choice { flex-wrap: nowrap; } .line .choice button { padding-inline: .9em; }
 
 /* Settings, online door */
+.invited { display: grid; gap: .9rem; justify-items: start; } .invited input { width: 100%; } .online .setup .plain { justify-self: start; }
+@media (max-aspect-ratio: 1/1) { .online .flocks { order: -1; } }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem 3rem; max-width: 66rem; margin: 0 auto; }
 .cols .wide, .lessons .wide { grid-column: 1 / -1; } .cols h2 { font-size: 1.8rem; margin-bottom: .6rem; } .cols section > p { margin-bottom: .8rem; }
 .line { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .45rem 0; border-top: .12rem solid var(--felt); font-weight: 700; min-height: 3.6rem; }

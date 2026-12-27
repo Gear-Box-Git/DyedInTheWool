@@ -180,9 +180,9 @@ export class App {
     if (this.pads < had && this.stage.playing && !this.launch?.online && (this.stage.missingPads().length || this.stage.input.last === 'pad')) this.pause();
     this.screen?.pads?.();
   }
-  /** Leave the match for the page it was set up on. */
-  leave(quit = true): void {
-    if (this.launch?.online) { if (quit) this.lobby.leave(); else this.lobby.backToRoom(); }
+  /** Leave the match for the page it was set up on. Online that is the room, `again` meaning ready for the next match. */
+  leave(again = false): void {
+    if (this.launch?.online) { if (again) this.lobby.rematch(); else this.lobby.backToRoom(); }
     const from = this.launch?.from;
     this.stage.menu();
     this.show(from ? from() : titleScreen(this));

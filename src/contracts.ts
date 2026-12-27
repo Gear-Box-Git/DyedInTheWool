@@ -72,7 +72,19 @@ export interface GameView {
   toWorld(sx: number, sy: number): { x: number; y: number };
   dispose(): void;
 }
+/** Where to draw a ram that must answer at once although the shared match is a few ticks behind. */
+export interface Lead {
+  ram: number;
+  x: number;
+  y: number;
+  hx: number;
+  hy: number;
+  /** Its bell was rung just now. */
+  rang: boolean;
+}
 export interface ViewOptions {
+  /** Asked once per frame, online only. */
+  lead?: (alpha: number, dt: number) => Lead;
   /** 'match' frames the whole map. 'menu' drifts slowly for the title screen. */
   camera?: 'match' | 'menu';
   /** Ram indexes to mark as "you" with a stronger ring. */

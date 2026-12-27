@@ -11,6 +11,8 @@ export interface HudOptions {
   /** Seats steered on this machine. */
   mine: number[];
   input: Input;
+  /** Where a point of the field is on the screen, for the tags under rams. */
+  toScreen: (x: number, y: number) => { x: number; y: number };
   onPause: () => void;
   /** Short words for a drove goal. */
   goal?: string;

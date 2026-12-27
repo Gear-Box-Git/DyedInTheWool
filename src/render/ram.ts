@@ -330,7 +330,7 @@ export class Rams {
   tilt = 0;
 
   constructor(scene: THREE.Scene, sim: Sim, opts: ViewOptions, effects: Effects) {
-    this.scene = scene; this.sim = sim; this.effects = effects; this.calm = !!opts.reducedMotion;
+    this.scene = scene; this.sim = sim; this.effects = effects; this.calm = !!opts.reducedMotion; this.lead = opts.lead;
     const quad = new THREE.PlaneGeometry(6, 6).rotateX(-Math.PI / 2);
     this.trash.push(quad);
     sim.rams.forEach((r, i) => {
@@ -364,6 +364,9 @@ export class Rams {
     this.last = sim.rams.map((r) => [r.x, r.y]);
     this.now = sim.rams.map((r) => [r.x, r.y]);
   }
+  private readonly lead: ViewOptions['lead'];
+  /** The ram that `lead` speaks for, once it has. */
+  private led = -1;
   /** Rams do not remember their last position, so it is kept here for drawing between ticks. */
   private last: number[][];
   private now: number[][];
@@ -378,11 +381,7 @@ export class Rams {
     });
     for (const e of sim.events) {
       if (e.type === 'bell') {
-        if (unseen) continue;
-        const a = this.all[e.ram];
-        a.rung = 0;
-        a.dsz += 11; a.dsx += 5;
-        this.effects.wave(e.x, e.y, DYE[e.colour], 15);
+        if (!unseen && e.ram !== this.led) this.ring(e.ram, e.x, e.y);
       } else if (e.type === 'out') {
         sim.rams.forEach((r, i) => {
           if (r.colour !== e.colour || this.all[i].gone) return;
@@ -393,6 +392,12 @@ export class Rams {
       } else if (e.type === 'phase' && (e.phase === 'shove' || e.phase === 'sundown')) this.nibble();
     }
     if (sim.tick === Math.floor(sim.p.matchSeconds * 15)) this.nibble();
+  }
+  private ring(i: number, x: number, y: number): void {
+    const a = this.all[i];
+    a.rung = 0;
+    a.dsz += 11; a.dsx += 5;
+    this.effects.wave(x, y, DYE[this.sim.rams[i].colour], 15);
   }
   /** Weld has another bite of its crown. */
   private nibble(): void {
@@ -406,12 +411,13 @@ export class Rams {
   }
 
   update(alpha: number, dt: number, time: number): void {
-    const { sim } = this, k = (rate: number) => 1 - Math.exp(-dt * rate);
+    const { sim } = this, k = (rate: number) => 1 - Math.exp(-dt * rate), lead = this.lead?.(alpha, dt);
+    if (lead) { this.led = lead.ram; if (lead.rang) this.ring(lead.ram, lead.x, lead.y); }
     this.all.forEach((a, i) => {
       const r = sim.rams[i], l = this.last[i], n = this.now[i];
       // Someone may have moved the ram between ticks; follow the sim if so.
       if (Math.abs(n[0] - r.x) + Math.abs(n[1] - r.y) > 0.001) { n[0] = l[0] = r.x; n[1] = l[1] = r.y; }
-      const x = l[0] + (n[0] - l[0]) * alpha, y = l[1] + (n[1] - l[1]) * alpha;
+      const own = lead?.ram === i ? lead : null, x = own ? own.x : l[0] + (n[0] - l[0]) * alpha, y = own ? own.y : l[1] + (n[1] - l[1]) * alpha, face = own ?? r;
       const mx = x - a.x, my = y - a.y;
       a.x = this.places[i * 2] = x; a.y = this.places[i * 2 + 1] = y;
       const far = mx * mx + my * my > 25, vx = dt > 1e-5 && !far ? mx / dt : 0, vy = dt > 1e-5 && !far ? my / dt : 0;
@@ -419,7 +425,7 @@ export class Rams {
       a.vx += ax * k(14); a.vy += ay * k(14);
       const speed = Math.hypot(a.vx, a.vy);
 
-      const cross = a.hx * r.hy - a.hy * r.hx, facing = a.hx * r.hx + a.hy * r.hy;
+      const cross = a.hx * face.hy - a.hy * face.hx, facing = a.hx * face.hx + a.hy * face.hy;
       const by = Math.atan2(cross, facing) * k(11), c = Math.cos(by), s = Math.sin(by);
       const hx = a.hx * c - a.hy * s; a.hy = a.hx * s + a.hy * c; a.hx = hx;
       a.gait += (Math.min(1, speed / 5) - a.gait) * k(9);

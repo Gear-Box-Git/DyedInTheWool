@@ -90,13 +90,15 @@ describe('invitations', () => {
 
 describe('a line', () => {
   it('hangs up on a flood', () => {
-    let shut = false;
-    const link: Link = { open: true, send: () => {}, close: () => { shut = true; }, onOpen: () => {}, onMessage: () => {}, onClose: () => {} };
-    new Conn(link, () => 5);
-    for (let i = 0; i < 1400; i++) link.onMessage('x');
-    expect(shut).toBe(false);
-    for (let i = 0; i < 200; i++) link.onMessage('x');
-    expect(shut).toBe(true);
+    for (const [thing, fine] of [[new Uint8Array([9, 9]), 1400], ['x', 110]] as const) {
+      let shut = false;
+      const link: Link = { open: true, send: () => {}, close: () => { shut = true; }, onOpen: () => {}, onMessage: () => {}, onClose: () => {} };
+      new Conn(link, () => 5);
+      for (let i = 0; i < fine; i++) link.onMessage(thing);
+      expect(shut).toBe(false);
+      for (let i = 0; i < 200; i++) link.onMessage(thing);
+      expect(shut).toBe(true);
+    }
   });
 });
 

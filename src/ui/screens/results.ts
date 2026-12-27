@@ -39,10 +39,14 @@ export function resultsScreen(app: App, r: MatchResult): Screen {
   const save = h('button', { onclick: async () => { save.textContent = (await saveBlanket(r.blanket)) ? 'Saved' : 'Could not save it'; } }, 'Save picture');
   const hang = r.level ? h('button', { onclick: () => { app.barn.hang(r.blanket); hang!.textContent = 'Hung in the barn'; hang!.setAttribute('aria-disabled', 'true'); } }, 'Hang in the barn') : null;
   const again = app.canPlayAgain ? h('button', { class: next ? '' : 'go', 'data-first': !next, onclick: () => app.again() }, r.level ? 'Try again' : 'Rematch') : null;
+  // Online the next match starts once everyone has pressed this.
+  const more = app.canPlayAgain || app.lobby.state === 'closed' ? null : h('button', { class: 'go', 'data-first': true, onclick: () => app.leave(true) }, 'Rematch');
+  const gate = h('button', { 'data-first': !again && !next && !more, onclick: () => app.leave() }, r.level ? 'Back to the road' : app.canPlayAgain ? 'Change the hill' : more ? 'Back to the gate' : 'Go on');
+  const off = app.lobby.onChange(() => { if (more && app.lobby.state === 'closed') { more.hidden = true; gate.textContent = 'Go on'; } });
   return {
     // People are still ringing their bells when this turns up.
     hold: 900,
-    back: () => { if (performance.now() - born > 900) app.leave(false); }, gone: pic.stop, frame: pic.frame,
+    back: () => { if (performance.now() - born > 900) app.leave(); }, gone: () => { off(); pic.stop(); }, frame: pic.frame,
     el: h('main', { class: 'result', 'aria-label': 'Result' }, pic.el,
       h('div', { class: 'talk' },
         h('h1', { class: w >= 0 ? `t${w}` : '' }, title),
@@ -51,8 +55,7 @@ export function resultsScreen(app: App, r: MatchResult): Screen {
         r.level ? null : h('ol', { class: 'board' }, board.map((c) => h('li', { class: `c${c}` }, h('b', {}, FLOCKS[c].name, whose(c)), h('span', {}, num(r.sim.counts[c])))), r.sim.loose ? h('li', { class: 'c4' }, h('b', {}, 'Undyed'), h('span', {}, num(r.sim.loose))) : null),
         h('div', { class: 'acts' },
           next ? h('button', { class: 'go', 'data-first': true, onclick: () => app.play({ config: () => next.config((Math.random() * 1e9) | 0, app.settings.colour), level: next, from: () => droveScreen(app, next.id) }) }, 'Next stop') : null,
-          again,
-          h('button', { 'data-first': !again && !next, onclick: () => app.leave(false) }, r.level ? 'Back to the road' : app.canPlayAgain ? 'Change the hill' : 'Back to the gate'),
+          again, more, gate,
           save, hang,
           h('button', { onclick: () => { if (!app.canPlayAgain) app.lobby.leave(); app.go(titleScreen); } }, 'Home')),
         r.level ? null : h('p', { class: 'fine' }, 'Read it from the top. The wider a colour, the more sheep it held.' + (r.cut ? '' : ' It is hanging in your barn.')))),

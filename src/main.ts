@@ -22,6 +22,7 @@ declare global {
       readonly drove: typeof DROVE;
       readonly sim: Sim | null;
       readonly runner: MatchRunner | null;
+      readonly net: Lobby;
       start(config: MatchConfig): void;
       skip(seconds: number): void;
     };
@@ -34,15 +35,18 @@ async function boot(): Promise<void> {
   for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
   await installFont();
   try {
-    const app = new App(root, lobbyModel(new Lobby({ makeBot: createBot })));
+    const net = new Lobby({ makeBot: createBot }), app = new App(root, lobbyModel(net));
     window.__game = {
-      app, maps: MAPS, drove: DROVE,
+      app, net, maps: MAPS, drove: DROVE,
       get sim() { return app.stage.sim; },
       get runner() { return app.stage.runner; },
       start: (config) => app.play({ config: () => config, from: () => titleScreen(app) }),
       skip: (s) => app.stage.skip(s),
     };
-    if (codeFromUrl(location.hash)) app.go((a) => onlineScreen(a));
+    const knock = () => { if (codeFromUrl(location.hash) && app.lobby.state === 'closed' && !app.stage.playing) app.go((a) => onlineScreen(a)); };
+    // A link opened in a tab that already has the game only changes the end of the address.
+    window.addEventListener('hashchange', knock);
+    knock();
   } catch (e) {
     console.error(e);
     root.innerHTML = '<div class="sorry"><h1>No hill today</h1><p>This browser could not draw the field. It needs WebGL 2. Try a newer browser, or turn on hardware acceleration.</p></div>';
