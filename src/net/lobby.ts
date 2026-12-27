@@ -185,7 +185,8 @@ export class Lobby {
     this.notice = 'Looking for the room.';
     this.changed();
     const host = 'ditw-' + tidy.toLowerCase(), line = 'dc_' + Math.random().toString(36).slice(2);
-    const link = new RtcLink(this.ice);
+    const link = this.newLink();
+    if (!link) { this.fail('This browser cannot open a direct line. Online play needs WebRTC.'); return; }
     this.laying.set(line, link);
     const got = await this.reach('ditw-g-' + Math.random().toString(36).slice(2, 12), (n) => {
       if (n.src !== host || this.up?.link.open) return;
@@ -221,6 +222,10 @@ export class Lobby {
     await done;
   }
 
+  /** Null where the browser has no WebRTC, or has it switched off. */
+  private newLink(): RtcLink | null {
+    try { return new RtcLink(this.ice); } catch { return null; }
+  }
   /** Guest: once the line is open say hello, and wait to be let in. */
   private greet(link: RtcLink, era: number, ms: number): Promise<void> {
     return new Promise((ok) => {
@@ -292,7 +297,8 @@ export class Lobby {
     }
     const era = this.era, open = [...this.laying.keys()].filter((k) => k.startsWith('i:'));
     if (open.length >= 6) { this.laying.get(open[0])!.close(); this.laying.delete(open[0]); }
-    const id = Math.random().toString(36).slice(2, 10), link = new RtcLink(this.ice);
+    const id = Math.random().toString(36).slice(2, 10), link = this.newLink();
+    if (!link) { this.error = 'This browser cannot open a direct line. Online play needs WebRTC.'; this.changed(); return null; }
     this.laying.set('i:' + id, link);
     this.receive(link, 'i:' + id);
     try {
@@ -316,7 +322,8 @@ export class Lobby {
     if (era !== this.era) return null;
     if (l?.kind !== 'o') { this.fail(l ? 'That is a reply. It goes to whoever sent the invitation.' : 'That does not look like an invitation. Copy the whole text, full stop and all.'); return null; }
     if (l.v !== PROTOCOL || l.print !== this.print) { this.fail(OLD); return null; }
-    const link = new RtcLink(this.ice);
+    const link = this.newLink();
+    if (!link) { this.fail('This browser cannot open a direct line. Online play needs WebRTC.'); return null; }
     this.laying.set('up', link);
     // People take their time with copying and pasting.
     void this.greet(link, era, 15 * 60000);
@@ -365,7 +372,8 @@ export class Lobby {
     if (n.type === 'CANDIDATE') { if (link && obj(p!.candidate)) link.candidate(p!.candidate as RTCIceCandidateInit); return; }
     const sdp = obj(p!.sdp)?.sdp;
     if (n.type !== 'OFFER' || link || typeof sdp !== 'string' || this.laying.size >= 16) return;
-    const l = new RtcLink(this.ice);
+    const l = this.newLink();
+    if (!l) return;
     this.laying.set(key, l);
     this.receive(l, key);
     l.onCandidate = (c) => this.broker?.send('CANDIDATE', n.src, { candidate: c, type: 'data', connectionId: line });

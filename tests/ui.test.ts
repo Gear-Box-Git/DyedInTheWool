@@ -36,6 +36,17 @@ describe('controls', () => {
     expect(i.take('keys2')).toEqual({ x: 127, y: 0, bell: false });
     expect(i.take('keys3')).toEqual({ x: 0, y: 0, bell: true });
   });
+  it('leaves no key stuck after a Cmd or Ctrl shortcut', () => {
+    const i = new Input();
+    i.active = true;
+    i.key({ ...key('KeyD'), metaKey: true }, true);
+    i.key({ ...key('KeyS'), ctrlKey: true }, true);
+    expect(i.take('any')).toEqual({ x: 0, y: 0, bell: false });
+    // Held before Cmd went down: its key up never comes on a Mac.
+    i.key(key('KeyW'), true);
+    i.key({ ...key('MetaLeft'), metaKey: true }, true);
+    expect(i.take('any')).toEqual({ x: 0, y: 0, bell: false });
+  });
   it('gives whole numbers inside the circle', () => {
     for (let k = 0; k < 200; k++) {
       const q = quantise(Math.cos(k) * (k / 60), Math.sin(k) * (k / 60));

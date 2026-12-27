@@ -142,14 +142,16 @@ describe('the match', () => {
   it('rings the bell for three seconds and then makes you wait twelve', () => {
     const s = duel(field(), [50, 50]);
     const ring = { x: 0, y: 0, bell: true };
-    let rings = 0, ran = 0;
+    const rings: number[] = [];
+    let once = 0;
     for (let k = 0; k < 16 * TICK_RATE; k++) {
       s.step([ring, { ...ring, bell: false }]);
-      rings += s.events.filter((e) => e.type === 'bell').length;
-      if (s.rams[0].run > 0) ran++;
+      if (s.events.some((e) => e.type === 'bell')) rings.push(k);
+      if (s.rams[0].run > 0 && rings.length === 1) once++;
     }
-    expect(rings).toBe(2);
-    expect(ran / TICK_RATE).toBeGreaterThan(3.8);
+    expect(rings.length).toBe(2);
+    expect(Math.abs(rings[1] - rings[0] - 15 * TICK_RATE)).toBeLessThanOrEqual(1);
+    expect(Math.abs(once - 3 * TICK_RATE)).toBeLessThanOrEqual(1);
   });
   it('ends when time runs out, or when one flock has everything', () => {
     const a = duel(field(), [30, 20], { matchSeconds: 3, gatherSeconds: 1, sundownSeconds: 1 });
@@ -182,7 +184,7 @@ describe('determinism', () => {
   it('uses no maths that differs between browsers', () => {
     for (const f of readdirSync('src/sim')) {
       const code = readFileSync(`src/sim/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
-      expect(code, f).not.toMatch(/Math\.(sin|cos|tan|atan2?|hypot|pow|exp|log\w*|random|cbrt|asin|acos)\b|Date\b|\*\*|performance/);
+      expect(code, f).not.toMatch(/Math\.(?!(?:abs|ceil|floor|imul|max|min|round|sqrt)\b)|Date\b|\*\*|performance/);
     }
   });
 });

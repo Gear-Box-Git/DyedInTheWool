@@ -72,6 +72,9 @@ export function resultTitle(sim: Sim): string {
   return sim.colours.every((c) => c === w || sim.counts[c] === 0) ? `Every sheep is ${FLOCKS[w].dye}` : `${dye} takes the hill`;
 }
 
+/** What the blanket of a level is called. A level can be won long before one flock has everything. */
+export const levelTitle = (name: string, won: boolean): string => (won ? `${name}, all done` : `${name}, not this time`);
+
 /** Owns the picture, the sound and the clock for as long as the page is open. Matches come and go on it. */
 export class Stage {
   readonly input = new Input();
@@ -220,7 +223,7 @@ export class Stage {
     const sundown = level ? -1 : Math.round(sim.p.matchSeconds - sim.p.sundownSeconds);
     return {
       config, sim, mine: m.mine, won,
-      blanket: { rows: weave(history), moments: findMoments(history, sundown), winner: cut ? -1 : winner, mapName: config.map.name, when: Date.now(), title: cut ? 'Never finished' : resultTitle(sim) },
+      blanket: { rows: weave(history), moments: findMoments(history, sundown), winner: cut ? -1 : winner, mapName: config.map.name, when: Date.now(), title: cut ? 'Never finished' : level ? levelTitle(level.name, !!won) : resultTitle(sim) },
       ...(cut ? { cut } : {}),
       ...(level ? { level, verdict: m.verdict!, stars: m.stars } : {}),
     };
