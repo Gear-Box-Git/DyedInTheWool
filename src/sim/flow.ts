@@ -1,7 +1,10 @@
 import type { Terrain } from './terrain.ts';
 
+/** Bins per unit of cost, and how many there are: enough for a single step to cost up to 120. */
+const PER_BIN = 2, BINS = 256;
+
 /**
- * Shortest-way-there field for one colour, solved by fast marching so that paths are smooth
+ * Shortest-way-there field for one colour, solved by marching outwards from it, so that paths are smooth
  * rather than stepped. Every ram of the colour is a source, so each sheep heads for the nearer one.
  */
 export class FlowField {
@@ -13,9 +16,18 @@ export class FlowField {
   readonly dy: Float32Array;
   /** Which source (0, 1, ...) each cell leads to. */
   readonly owner: Uint8Array;
-  private readonly heap: Int32Array;
-  private readonly pos: Int32Array;
-  private n = 0;
+  /** 1 once a cell's cost is final. */
+  private readonly done: Uint8Array;
+  /**
+   * Cells waiting their turn, sorted into bins by cost: a list per bin, each entry a cell and the entry after it.
+   * Within a bin they are taken in any order, which costs a path at most a few hundredths of a step and saves
+   * keeping them sorted. A cell that gets cheaper is simply added again.
+   */
+  private readonly bin = new Int32Array(BINS);
+  private readonly item: Int32Array;
+  private readonly after: Int32Array;
+  private used = 0;
+  private waiting = 0;
   private readonly terrain: Terrain;
 
   constructor(terrain: Terrain) {
@@ -27,57 +39,29 @@ export class FlowField {
     this.dx = new Float32Array(c);
     this.dy = new Float32Array(c);
     this.owner = new Uint8Array(c);
-    this.heap = new Int32Array(c + 1);
-    this.pos = new Int32Array(c);
+    this.done = new Uint8Array(c);
+    // Each of its four neighbours can add a cell once, and so can each ram beside it.
+    this.item = new Int32Array(c * 8 + 1);
+    this.after = new Int32Array(c * 8 + 1);
   }
 
   private push(c: number): void {
-    const { heap, pos, dist } = this;
-    if (pos[c] === 0) {
-      heap[++this.n] = c;
-      pos[c] = this.n;
-    }
-    let i = pos[c];
-    const d = dist[c];
-    while (i > 1) {
-      const p = i >> 1, pc = heap[p];
-      if (dist[pc] <= d) break;
-      heap[i] = pc;
-      pos[pc] = i;
-      i = p;
-    }
-    heap[i] = c;
-    pos[c] = i;
-  }
-  private pop(): number {
-    const { heap, pos, dist } = this;
-    const top = heap[1], last = heap[this.n--];
-    pos[top] = -1;
-    if (this.n > 0) {
-      const d = dist[last];
-      let i = 1;
-      for (;;) {
-        let k = i << 1;
-        if (k > this.n) break;
-        if (k < this.n && dist[heap[k + 1]] < dist[heap[k]]) k++;
-        if (dist[heap[k]] >= d) break;
-        heap[i] = heap[k];
-        pos[heap[i]] = i;
-        i = k;
-      }
-      heap[i] = last;
-      pos[last] = i;
-    }
-    return top;
+    const b = ((this.dist[c] * PER_BIN) | 0) & (BINS - 1), e = ++this.used;
+    this.item[e] = c;
+    this.after[e] = this.bin[b];
+    this.bin[b] = e;
+    this.waiting++;
   }
 
-  /** `cost` is the slowness of each cell (1 = open grass). `src` is x,y pairs. */
+  /** `cost` is the slowness of each cell (1 = open grass, never less). `src` is x,y pairs. */
   solve(cost: Float32Array, src: ArrayLike<number>): void {
-    const { w, h, dist, pos } = this;
+    const { w, h, dist, done, owner, bin, item, after } = this;
     const solid = this.terrain.solid;
     dist.fill(Infinity);
-    pos.fill(0);
-    this.n = 0;
+    // Walls and water count as done, so the front never enters them.
+    done.set(solid);
+    bin.fill(0);
+    this.used = this.waiting = 0;
     for (let s = 0; s + 1 < src.length; s += 2) {
       const sx = src[s], sy = src[s + 1];
       const cx = Math.floor(sx), cy = Math.floor(sy);
@@ -99,31 +83,37 @@ export class FlowField {
             }
           }
     }
-    while (this.n > 0) {
-      const c = this.pop();
-      const x = c % w, y = (c - x) / w;
-      if (x > 0) this.relax(c, c - 1, x - 1, y, cost);
-      if (x < w - 1) this.relax(c, c + 1, x + 1, y, cost);
-      if (y > 0) this.relax(c, c - w, x, y - 1, cost);
-      if (y < h - 1) this.relax(c, c + w, x, y + 1, cost);
+    for (let b = 0; this.waiting > 0; b = (b + 1) & (BINS - 1)) {
+      while (bin[b]) {
+        const q = bin[b], c = item[q];
+        bin[b] = after[q];
+        this.waiting--;
+        if (done[c]) continue;
+        done[c] = 1;
+        const x = c % w, o = owner[c];
+        for (let k = 0; k < 4; k++) {
+          let n = c;
+          if (k === 0) { if (x === 0) continue; n = c - 1; }
+          else if (k === 1) { if (x === w - 1) continue; n = c + 1; }
+          else if (k === 2) { n = c - w; if (n < 0) continue; }
+          else { n = c + w; if (n >= dist.length) continue; }
+          if (done[n]) continue;
+          const nx = k === 0 ? x - 1 : k === 1 ? x + 1 : x;
+          // The cheaper neighbour each way; the way there climbs both at once if it can.
+          let l = nx > 0 ? dist[n - 1] : Infinity, u = n >= w ? dist[n - w] : Infinity;
+          if (nx < w - 1 && dist[n + 1] < l) l = dist[n + 1];
+          if (n + w < dist.length && dist[n + w] < u) u = dist[n + w];
+          const f = cost[n], lo = l < u ? l : u, d = l < u ? u - l : l - u;
+          const t = d < f ? lo + (d + Math.sqrt(2 * f * f - d * d)) * 0.5 : lo + f;
+          if (t < dist[n]) {
+            dist[n] = t;
+            owner[n] = o;
+            this.push(n);
+          }
+        }
+      }
     }
     this.directions();
-  }
-
-  private relax(from: number, c: number, x: number, y: number, cost: Float32Array): void {
-    const { w, h, dist, pos } = this;
-    if (pos[c] === -1 || this.terrain.solid[c]) return;
-    const a = Math.min(x > 0 ? dist[c - 1] : Infinity, x < w - 1 ? dist[c + 1] : Infinity);
-    const b = Math.min(y > 0 ? dist[c - w] : Infinity, y < h - 1 ? dist[c + w] : Infinity);
-    const f = cost[c];
-    const lo = a < b ? a : b, hi = a < b ? b : a;
-    let t = lo + f;
-    if (hi < t) t = (lo + hi + Math.sqrt(2 * f * f - (hi - lo) * (hi - lo))) * 0.5;
-    if (t < dist[c]) {
-      dist[c] = t;
-      this.owner[c] = this.owner[from];
-      this.push(c);
-    }
   }
 
   /** Rebuild dx, dy from dist. Called by solve, and after dist has been restored from a snapshot. */

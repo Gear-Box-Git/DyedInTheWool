@@ -1,6 +1,6 @@
 import type { Bot, MatchConfig } from '../contracts.ts';
 import { FlowField } from '../sim/flow.ts';
-import { polyDist } from '../sim/terrain.ts';
+import { polyDist, type Terrain } from '../sim/terrain.ts';
 import { tideWarning } from '../sim/mapdef.ts';
 import { TICK_RATE } from '../sim/params.ts';
 import { Rng } from '../sim/rng.ts';
@@ -77,6 +77,43 @@ interface Glance {
 }
 const emptyFlock = (): Flock => ({ n: 0, x: 0, y: 0, r: 0, dye: 1, ramX: 0, ramY: 0 });
 
+/** What a ram can tell from the map alone. Every bot in a match shares one survey. */
+interface Lay {
+  base: Float32Array;
+  /** Cells with walls or water close on both sides. */
+  choke: Uint8Array;
+  /** Cells the tide will cover. */
+  floods: Uint8Array | null;
+}
+const LAY = new WeakMap<Terrain, Lay>();
+function survey(sim: Sim): Lay {
+  const t = sim.terrain, w = t.gw, h = t.gh, g = w * h, q = 0.70710678;
+  const base = new Float32Array(g), choke = new Uint8Array(g), floods = sim.map.tide ? new Uint8Array(g) : null;
+  let from = 1;
+  const reach = (x: number, y: number, dx: number, dy: number): number => {
+    for (let k = from; k <= 6; k++) if (t.at(x + dx * k, y + dy * k, t.dry) < 0.2) return k;
+    return 99;
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = y * w + x, px = x + 0.5, py = y + 0.5, d = t.at(px, py, t.dry);
+      // A ram is wider than a sheep, so keep its path well off the walls.
+      base[k] = d < 0.9 ? 14 : d < 1.8 ? 1.8 : 1;
+      if (d > 0.2 && d < 5) {
+        // Nothing can be nearer than the nearest edge.
+        from = Math.max(1, Math.floor(d - 0.2));
+        if (reach(px, py, 1, 0) + reach(px, py, -1, 0) <= 9 || reach(px, py, 0, 1) + reach(px, py, 0, -1) <= 9
+          || reach(px, py, q, q) + reach(px, py, -q, -q) <= 9 || reach(px, py, q, -q) + reach(px, py, -q, q) <= 9) choke[k] = 1;
+      }
+      if (floods) {
+        let l = -1e9;
+        for (const p of sim.map.land ?? []) l = Math.max(l, -polyDist(px, py, p));
+        if (l < 0.4) floods[k] = 1;
+      }
+    }
+  return { base, choke, floods };
+}
+
 export function createBot(config: MatchConfig, seat: number): Bot {
   return new Ram(config, seat);
 }
@@ -94,9 +131,7 @@ class Ram implements Bot {
   private from!: FlowField;
   private cost!: Float32Array;
   private base!: Float32Array;
-  /** Cells with walls or water close on both sides. */
   private choke!: Uint8Array;
-  /** Cells the tide will cover. */
   private floods!: Uint8Array | null;
   private bw = 0;
   private bh = 0;
@@ -145,15 +180,18 @@ class Ram implements Bot {
 
   // ------------------------------------------------------------------ looking
 
+  ready(sim: Sim): void {
+    if (this.sim !== sim) this.setUp(sim);
+  }
   private setUp(sim: Sim): void {
     this.sim = sim;
     const t = sim.terrain, w = t.gw, h = t.gh, g = w * h;
     this.to = new FlowField(t);
     this.from = new FlowField(t);
     this.cost = new Float32Array(g);
-    this.base = new Float32Array(g);
-    this.choke = new Uint8Array(g);
-    this.floods = sim.map.tide ? new Uint8Array(g) : null;
+    let l = LAY.get(t);
+    if (!l) LAY.set(t, (l = survey(sim)));
+    this.base = l.base; this.choke = l.choke; this.floods = l.floods;
     this.bw = Math.ceil(w / BLOCK);
     this.bh = Math.ceil(h / BLOCK);
     const make = (): Glance => ({
@@ -162,26 +200,6 @@ class Ram implements Bot {
     });
     this.seen = make();
     this.next = make();
-    const reach = (x: number, y: number, dx: number, dy: number): number => {
-      for (let k = 1; k <= 6; k++) if (t.at(x + dx * k, y + dy * k, t.dry) < 0.2) return k;
-      return 99;
-    };
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const k = y * w + x, px = x + 0.5, py = y + 0.5, d = t.at(px, py, t.dry);
-        // A ram is wider than a sheep, so keep its path well off the walls.
-        this.base[k] = d < 0.9 ? 14 : d < 1.8 ? 1.8 : 1;
-        if (d > 0.2 && d < 5) {
-          const q = 0.70710678;
-          if (reach(px, py, 1, 0) + reach(px, py, -1, 0) <= 9 || reach(px, py, 0, 1) + reach(px, py, 0, -1) <= 9
-            || reach(px, py, q, q) + reach(px, py, -q, -q) <= 9 || reach(px, py, q, -q) + reach(px, py, -q, q) <= 9) this.choke[k] = 1;
-        }
-        if (this.floods) {
-          let l = -1e9;
-          for (const p of sim.map.land ?? []) l = Math.max(l, -polyDist(px, py, p));
-          if (l < 0.4) this.floods[k] = 1;
-        }
-      }
     const r = sim.rams[this.seat];
     this.gx = this.stillX = r.x;
     this.gy = this.stillY = r.y;
@@ -688,7 +706,7 @@ class Ram implements Bot {
   }
 
   think(sim: Sim): RamInput {
-    if (this.sim !== sim) this.setUp(sim);
+    this.ready(sim);
     const r = sim.rams[this.seat];
     if (sim.out[this.me] || sim.phase === 'over') return { x: 0, y: 0, bell: false };
     if ((sim.tick + this.seat * 3) % this.skill.every === 0) {

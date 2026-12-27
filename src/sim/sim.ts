@@ -120,6 +120,8 @@ export class Sim {
   private readonly col: Float32Array;
   /** Sheep close enough to an edge to need checking against it this tick. */
   private readonly nearEdge: Int32Array;
+  /** 1 for a sheep so far from every edge that it cannot reach one this tick. */
+  private readonly far: Uint8Array;
 
   private readonly cw: number;
   private readonly ch: number;
@@ -128,6 +130,7 @@ export class Sim {
   private readonly cellOf: Int32Array;
   private pairs: Int32Array;
   private np = 0;
+  private close = new Int32Array(0);
   private readonly drain: Float32Array;
   private readonly by: Uint8Array;
   private readonly byF: Float32Array;
@@ -166,6 +169,7 @@ export class Sim {
     this.tmp = new Float32Array(g);
     this.col = new Float32Array(this.terrain.gw);
     this.nearEdge = new Int32Array(n);
+    this.far = new Uint8Array(n);
     for (let c = 0; c < COLOURS; c++) { this.dens.push(new Float32Array(g)); this.depth.push(new Float32Array(g)); }
     for (const c of this.colours) this.flow[c] = new FlowField(this.terrain);
 
@@ -376,7 +380,7 @@ export class Sim {
       this.px[i] = x[i]; this.py[i] = y[i];
       let dx = 0, dy = 0, speed = 0;
       this.running[i] = 0;
-      if (t.at(x[i], y[i]) < -0.35) {
+      if (!t.open[(y[i] | 0) * t.gw + (x[i] | 0)] && t.at(x[i], y[i]) < -0.35) {
         // Caught by the water: paddle for the nearest shore.
         t.shore(x[i], y[i]);
         this.swimming[i] = 1;
@@ -475,18 +479,31 @@ export class Sim {
     const D = p.spacing, D2 = D * D;
     const near = this.nearEdge;
     let ne = 0;
-    for (let i = 0; i < n; i++) if (!this.swimming[i] && t.at(x[i], y[i]) < p.sheepRadius + 1.2) near[ne++] = i;
+    // Most sheep are nowhere near an edge, and one look at the cell they stand in settles that.
+    const open = t.open, gw = t.gw, far = this.far;
+    for (let i = 0; i < n; i++) {
+      far[i] = open[(y[i] | 0) * gw + (x[i] | 0)];
+      if (!far[i] && !this.swimming[i] && t.at(x[i], y[i]) < p.sheepRadius + 1.2) near[ne++] = i;
+    }
+    // Only pairs already close can come to overlap within one tick.
+    const close = this.close.length < np ? (this.close = new Int32Array(this.pairs.length)) : this.close;
+    const C2 = (D + 0.2) * (D + 0.2);
+    let nc = 0;
+    for (let k = 0; k < np; k += 2) {
+      const i = pairs[k], j = pairs[k + 1], ex = x[j] - x[i], ey = y[j] - y[i];
+      if (ex * ex + ey * ey < C2) { close[nc++] = i; close[nc++] = j; }
+    }
+    const soft = p.stiffness * 0.5, hard = p.rivalStiffness * 0.5;
     for (let it = 0; it < p.iterations; it++) {
-      for (let k = 0; k < np; k += 2) {
-        const i = pairs[k], j = pairs[k + 1];
-        let ex = x[j] - x[i], ey = y[j] - y[i];
+      for (let k = 0; k < nc; k += 2) {
+        const i = close[k], j = close[k + 1], xi = x[i], yi = y[i], xj = x[j], yj = y[j];
+        let ex = xj - xi, ey = yj - yi;
         let d2 = ex * ex + ey * ey;
         if (d2 >= D2) continue;
         if (d2 < 1e-6) { ex = ((i % 7) - 3) * 0.01 + 0.003; ey = ((j % 5) - 2) * 0.01 + 0.004; d2 = ex * ex + ey * ey; }
-        const d = Math.sqrt(d2);
-        const m = ((D - d) / d) * 0.5 * (colour[i] === colour[j] ? p.stiffness : p.rivalStiffness);
-        x[i] -= ex * m; y[i] -= ey * m;
-        x[j] += ex * m; y[j] += ey * m;
+        const m = (D / Math.sqrt(d2) - 1) * (colour[i] === colour[j] ? soft : hard);
+        x[i] = xi - ex * m; y[i] = yi - ey * m;
+        x[j] = xj + ex * m; y[j] = yj + ey * m;
       }
       for (const r of this.rams) {
         const x0 = Math.max(0, ((r.x - p.ramClear) / CELL) | 0), x1 = Math.min(this.cw - 1, ((r.x + p.ramClear) / CELL) | 0);
@@ -522,7 +539,7 @@ export class Sim {
       // Tiny shuffles inside a packed flock are swallowed.
       else if (l < 0.012) { ex = 0; ey = 0; }
       x[i] = px[i] + ex; y[i] = py[i] + ey;
-      if (!this.swimming[i] && t.at(x[i], y[i]) < 0 && t.at(px[i], py[i]) > 0) {
+      if (!far[i] && !this.swimming[i] && t.at(x[i], y[i]) < 0 && t.at(px[i], py[i]) > 0) {
         // A crush can squeeze a sheep into a wall. Put it back rather than let it pop out the far side.
         x[i] = px[i]; y[i] = py[i];
         ex = 0; ey = 0;
