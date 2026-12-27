@@ -25,6 +25,8 @@ export interface MapDef {
   /** Sand paths that flood: polylines with a half width. */
   paths?: { pts: Pt[]; r: number }[];
   tide?: TideDef;
+  /** Marked ground to bring sheep to. It blocks nobody. */
+  fold?: Fold;
   /** Where each ram starts, at least 4. */
   spawns: Pt[];
   /** Undyed sheep at the start for a full match. */
@@ -32,6 +34,9 @@ export interface MapDef {
   /** Dyed sheep each flock starts with. */
   start: number;
 }
+
+/** x,y is the centre. */
+export type Fold = { kind: 'circle'; x: number; y: number; r: number } | { kind: 'rect'; x: number; y: number; w: number; h: number };
 
 export interface TideDef {
   /** Seconds between floods starting. */

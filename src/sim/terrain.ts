@@ -138,13 +138,22 @@ export class Terrain {
   gx = 0;
   gy = 0;
   /** Writes the direction towards open ground to gx, gy. */
-  grad(x: number, y: number): void {
+  grad(x: number, y: number, f: Float32Array = this.sdf): void {
     const e = 0.5;
-    const dx = this.at(x + e, y) - this.at(x - e, y);
-    const dy = this.at(x, y + e) - this.at(x, y - e);
+    const dx = this.at(x + e, y, f) - this.at(x - e, y, f);
+    const dy = this.at(x, y + e, f) - this.at(x, y - e, f);
     const l = Math.sqrt(dx * dx + dy * dy);
     this.gx = l > 1e-6 ? dx / l : 0;
     this.gy = l > 1e-6 ? dy / l : 0;
+  }
+
+  /**
+   * As grad, for anything standing in water. A drowned path is a ridge in the main field, and a sheep on top
+   * of it would tread water until the tide went out, so while the tide is in this points at real land instead.
+   */
+  shore(x: number, y: number): void {
+    if (this.landD && this.tide > 0 && this.at(x, y, this.landD) < 0) this.grad(x, y, this.landD);
+    else this.grad(x, y);
   }
 
   /** True if a straight walk from a to b keeps at least r from every edge. */
