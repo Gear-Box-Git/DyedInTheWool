@@ -181,6 +181,19 @@ describe('lockstep', () => {
     expect(g.machines.map((m) => m.lock.resyncs)).toEqual([1, 1, 1]);
   }, 60000);
 
+  it('says so at once when the browser cannot pack a snapshot', async () => {
+    const g = game({ roads: [{ ms: 20, wobble: 5, loss: 0 }] }), had = globalThis.CompressionStream;
+    g.play(3);
+    const ends: string[] = [];
+    g.machines[0].lock.onEnd = (why) => ends.push(why);
+    Object.assign(globalThis, { CompressionStream: undefined });
+    try {
+      g.machines[1].run.sim.x[0] += 0.3;
+      for (let i = 0; i < 120 && !ends.length; i++) { g.play(0.05); await new Promise((ok) => setTimeout(ok, 1)); }
+    } finally { Object.assign(globalThis, { CompressionStream: had }); }
+    expect(ends).toEqual(['disagree']);
+  }, 60000);
+
   it('replaces a player who vanishes, after eight seconds, at the same tick for all', () => {
     const g = game({ roads: [{ ms: 20, wobble: 5, loss: 0.02 }, { ms: 30, wobble: 5, loss: 0.02 }] });
     const dropped: [number, number][] = [];

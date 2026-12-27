@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startBroker, type Broker } from '../scripts/netbroker.ts';
 import { BrokerClient, PUBLIC_BROKER, brokerFrom, type Note } from '../src/net/broker.ts';
 import { Conn, type Link } from '../src/net/link.ts';
 import { cleanName, configOf, defaults, free, gamePrint, newCode, openLetter, plan, readCode, readPlayers, readSettings, readStart, sealLetter, settle, type Player, type Start } from '../src/net/room.ts';
+import { Lobby } from '../src/net/lobby.ts';
 import { inflate, deflate } from '../src/net/wire.ts';
 
 const people = (...colours: number[]): Player[] => colours.map((colour, id) => ({ id, name: 'P' + id, colour, ready: true, ping: 0 }));
@@ -139,5 +140,19 @@ describe('the code service', () => {
     expect(brokerFrom('?broker=ws://localhost:9/peerjs')).toBe('ws://localhost:9/peerjs');
     expect(brokerFrom('?broker=wss://my.host/peerjs')).toBe('wss://my.host/peerjs');
     for (const b of ['ws://evil.example/peerjs', 'javascript:alert(1)', 'nonsense']) expect(brokerFrom('?broker=' + b)).toBe(PUBLIC_BROKER);
+  });
+});
+
+describe('a browser without WebRTC', () => {
+  it('is told so instead of being left waiting', async () => {
+    expect(typeof RTCPeerConnection).toBe('undefined');
+    vi.stubGlobal('location', new URL('https://example.test/'));
+    const l = new Lobby({ makeBot: () => ({ think: () => ({ x: 0, y: 0, bell: false }) }) });
+    await l.join('BKRTW', 'Ann');
+    expect([l.state.status, l.state.error]).toEqual(['idle', expect.stringMatching(/WebRTC|browser/)]);
+    expect(await l.makeInvite('Ann')).toBeNull();
+    expect(l.state.error).not.toBe('');
+    l.leave();
+    vi.unstubAllGlobals();
   });
 });

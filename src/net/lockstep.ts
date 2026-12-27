@@ -387,7 +387,7 @@ export class Lockstep implements InputSource {
       for (const g of this.guests.values())
         for (let o = 0; o < z.length; o += CHUNK)
           g.wire.send(writeSnap({ round: this.o.round, epoch, total: z.length, offset: o, part: z.subarray(o, o + CHUNK) }), true);
-    });
+    }).catch(() => this.end('disagree')); // Old browsers cannot compress. Better to say so than to leave everybody waiting.
   }
   private gotSnap(b: Uint8Array): void {
     const p = readSnap(b);
