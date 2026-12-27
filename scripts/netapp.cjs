@@ -82,7 +82,7 @@ const local = (link) => (process.env.PEER ? link : link.replace(HOME, file));
 
 async function host(o = {}) {
   const p = await open(o.url ?? start, o);
-  await press(p, 'Play'); await press(p, 'Online');
+  await press(p, 'Pick a match'); await press(p, 'Online');
   await type(p, 'Your name', o.name ?? 'Ann');
   await press(p, 'Host a match');
   await sees(p, /Nobody else is here yet|No code today/);
@@ -123,7 +123,7 @@ const S = {
     const b = await guest(s.link, 'Bob');
     await sees(b, /I am ready/); await sees(h, /Bob is here/);
     const c = await open(start);
-    await press(c, 'Play'); await press(c, 'Online'); await type(c, 'Your name', '<b onclick=alert(1)>Cat');
+    await press(c, 'Pick a match'); await press(c, 'Online'); await type(c, 'Your name', '<b onclick=alert(1)>Cat');
     await type(c, 'Code from your friend', 'hello'); await press(c, 'Join'); await sees(c, /not a room code/);
     await type(c, 'Code from your friend', 'BKRTW'); await press(c, 'Join'); await sees(c, /Looking for the room/); await sees(c, /Nobody answers/, 15000);
     await type(c, 'Code from your friend', s.link); await press(c, 'Join'); await sees(c, /I am ready/);
@@ -184,9 +184,9 @@ const S = {
     const t = (await report(h)).tick; await wait(1500); check((await report(h)).tick > t + 15, 'and they play on');
     await same([h, c], 2);
     await h.keyboard.press('Escape'); await press(h, 'End it for everyone'); await sees(c, /ended the match for everyone/); await sees(b, /I am ready/);
-    await press(c, 'Back to the gate', 12000); await go([h, b, c]); check(true, 'the same room plays again');
+    await sees(c, /Never finished/); await wait(2500); await press(c, 'Back to the gate', 12000); await go([h, b, c]); check(true, 'the same room plays again');
     await press(h, 'Pause').catch(() => {}); await h.evaluate(() => window.__game.app.stage.playing && window.__game.net.leave());
-    await sees(c, /host has (gone|closed)/); await sees(b, /host has (gone|closed)/); await done([b], 15000); await press(b, 'Go on'); await sees(b, /Host a match/);
+    await sees(c, /host has (gone|closed)/); await sees(b, /host has (gone|closed)/); await done([b], 15000); await wait(2000); await press(b, 'Go on'); await sees(b, /Host a match/);
     await shut();
     // During the three seconds before the first tick.
     [h, b, c] = await room(3);
@@ -197,7 +197,7 @@ const S = {
     await shut();
     [h, b] = await room(2); await press(b, 'I am ready'); await press(h, 'Start');
     await b.waitForFunction(() => window.M?.countdown > 0); await h.reload(); await sees(b, /It ends here|closed|gone/, 25000);
-    await done([b], 15000); await press(b, 'Go on'); await sees(b, /Host a match/);
+    await done([b], 15000); await wait(2000); await press(b, 'Go on'); await sees(b, /Host a match/);
   },
   /** One page draws two pictures a second and does nothing else meanwhile. The other must not feel it. */
   async slow() {
@@ -230,7 +230,7 @@ const S = {
     const nowhere = `${process.env.PEER ? HOME : file}?broker=ws%3A%2F%2Flocalhost%3A1%2Fnone`, h = await host({ url: nowhere }), b = await open(nowhere, { phone: true });
     await sees(h, /No code today/); await press(h, 'Invite by text instead'); await h.waitForSelector('[aria-label="Text to send"]');
     const inv = await h.inputValue('[aria-label="Text to send"]');
-    await press(b, 'Play'); await press(b, 'Online'); await type(b, 'Your name', 'Bob'); await press(b, 'Got a long invitation text instead?');
+    await press(b, 'Pick a match'); await press(b, 'Online'); await type(b, 'Your name', 'Bob'); await press(b, 'Got a long invitation text instead?');
     await type(b, 'Got a long invitation text instead?', 'complete nonsense'); await press(b, 'Make my reply'); await sees(b, /does not look like an invitation/);
     if (!(await b.$('textarea'))) await press(b, 'Got a long invitation text instead?');
     await type(b, 'Got a long invitation text instead?', `Come and play!\n> ${inv.slice(0, 80)}\n> ${inv.slice(80)}\nBring a dog.`);

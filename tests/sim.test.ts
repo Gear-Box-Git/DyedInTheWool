@@ -188,3 +188,17 @@ describe('determinism', () => {
     }
   });
 });
+
+describe('the edge of the map', () => {
+  it('holds a whole flock leaning on it, at walls and in corners too', () => {
+    for (const goal of [[111, 27], [111, 1], [1, 62], [56, 62]]) {
+      const s = new Sim({ map: MAPS[0], rams: [{ colour: 0, spawn: 1 }, { colour: 1, spawn: 0 }], seed: 5, start: [900, 60], loose: 0 });
+      let worst = -9;
+      for (let k = 0; k < 30 * TICK_RATE; k++) {
+        s.step([{ ...towards(s.rams[0], goal), bell: true }, { x: 0, y: 0, bell: false }]);
+        for (let i = 0; i < s.n; i++) worst = Math.max(worst, -s.x[i], -s.y[i], s.x[i] - MAPS[0].w, s.y[i] - MAPS[0].h);
+      }
+      expect(worst, `towards ${goal}`).toBeLessThan(0);
+    }
+  });
+});

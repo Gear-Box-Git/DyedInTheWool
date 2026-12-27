@@ -291,7 +291,7 @@ export class Stage {
     const history = [...sim.history];
     const last = [...sim.counts, sim.loose];
     if (sim.phase !== 'over') history.push(last);
-    const won = this.won(m), winner = sim.phase === 'over' ? sim.winner : won ? sim.rams[m.mine[0]].colour : sim.colours.reduce((a, c) => (sim.counts[c] > sim.counts[a] ? c : a), sim.colours[0]);
+    const won = this.won(m), winner = sim.phase === 'over' ? sim.winner : won ? sim.rams[m.mine[0] ?? 0].colour : sim.colours.reduce((a, c) => (sim.counts[c] > sim.counts[a] ? c : a), sim.colours[0]);
     const cut = sim.phase !== 'over' ? m.opts.online?.endText : '';
     const sundown = level ? -1 : Math.round(sim.p.matchSeconds - sim.p.sundownSeconds);
     return {
