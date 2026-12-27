@@ -35,6 +35,15 @@ You steer one ram with a bell. Thousands of sheep pour after it like water. Surr
 - A sixth map, The Old Stell, that was not in the concept.
 - Marks on the wool, different ears and flags for players who find the dyes hard to tell apart.
 
+## The Windows program
+
+`DyedInTheWool.exe` is the same game in its own window, for Windows 10 and 11. F11 fills the screen. It is not signed, so Windows will warn you the first time: choose *More info*, then *Run anyway*. To build it yourself:
+
+```
+npm install && npm run build
+cd desktop && npm install && npm run exe
+```
+
 ## What is missing or unproven
 
 - **It has been tested by software, not yet by people.** Computer rams and scripted players have played every map and level to the end. Difficulty and fun need human opinions.

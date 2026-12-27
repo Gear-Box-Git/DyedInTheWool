@@ -1,4 +1,4 @@
-Download **DyedInTheWool.html** below and double-click it. That is the whole game. Or [play it in your browser](https://gear-box-git.github.io/DyedInTheWool/).
+On Windows, download **DyedInTheWool.exe** below and double-click it. Anywhere else, download **DyedInTheWool.html** and open it in a browser. Either one is the whole game, and the zip is the page with a short note. Or [play it in your browser](https://gear-box-git.github.io/DyedInTheWool/).
 
 - Six maps, against computer rams, on the sofa, in teams or online
 - The Long Drove: twenty maps from the hills to the sea
