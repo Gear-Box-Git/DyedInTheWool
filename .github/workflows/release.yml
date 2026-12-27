@@ -19,4 +19,8 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: cp dist/index.html DyedInTheWool.html
-      - run: gh release create "${{ github.ref_name }}" DyedInTheWool.html --repo "${{ github.repository }}" --title "Dyed in the Wool ${{ github.ref_name }}" --notes-file docs/RELEASE.md
+      # The release may already be there if the tag was made on the website.
+      - run: |
+          T="${{ github.ref_name }}"; R="${{ github.repository }}"
+          gh release view "$T" --repo "$R" >/dev/null 2>&1 || gh release create "$T" --repo "$R" --title "Dyed in the Wool $T" --notes-file docs/RELEASE.md
+          gh release upload "$T" DyedInTheWool.html --repo "$R" --clobber
