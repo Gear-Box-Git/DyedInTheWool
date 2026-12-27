@@ -45,8 +45,8 @@ interface Skill {
 }
 const NONE = { bell: 0, bellFlee: 0, bellGraze: false, apart: 24, hold: 0.28, need: 0.7, retreats: false, reads: false, feels: false, traps: false, wily: false };
 const SKILLS: Skill[] = [
-  { ...NONE, every: 27, pace: 0.62, slop: 6, wrap: 0 },
-  { ...NONE, every: 16, pace: 0.92, slop: 3, wrap: 0.25, bell: 0.1 },
+  { ...NONE, every: 27, pace: 0.55, slop: 6, wrap: 0 },
+  { ...NONE, every: 16, pace: 0.95, slop: 2.5, wrap: 0.45, need: 0.85, bell: 0.1 },
   { ...NONE, every: 11, pace: 1, slop: 1.5, wrap: 0.9, bell: 0.7, bellFlee: 0.4, need: 0.8, retreats: true, reads: true },
   { every: 8, pace: 1, slop: 0.7, wrap: 1, bell: 1, bellFlee: 1, bellGraze: true, apart: 24, hold: 0.4, need: 0.8, retreats: true, reads: true, feels: true, traps: true, wily: true },
 ];
