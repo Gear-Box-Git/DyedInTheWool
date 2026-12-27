@@ -110,9 +110,12 @@ export class Input {
   /** Press a bell from elsewhere, such as the button on a phone. */
   ring(device: Device = 'touch'): void { this.rung.add(device); }
 
-  key(e: Pick<KeyboardEvent, 'code' | 'repeat' | 'preventDefault'> & { stopImmediatePropagation?: () => void }, down: boolean): void {
+  key(e: Pick<KeyboardEvent, 'code' | 'repeat' | 'preventDefault'> & { metaKey?: boolean; ctrlKey?: boolean; stopImmediatePropagation?: () => void }, down: boolean): void {
     if (!down) { this.down.delete(e.code); return; }
     if (!this.active) return;
+    // Shortcuts belong to the browser. A Mac also never says when a letter is let go while Cmd is down.
+    if (e.metaKey) this.down.clear();
+    if (e.metaKey || e.ctrlKey) return;
     if (e.code === 'Escape' || e.code === 'KeyP') {
       // The page that opens must not see the same key press and close again.
       e.preventDefault(); e.stopImmediatePropagation?.();

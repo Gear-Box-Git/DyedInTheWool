@@ -54,6 +54,8 @@ export class Hud {
     this.parts = ORDER.map((c) => h('i', { class: `c${c}` }));
     this.bar.append(...this.parts);
     const pause = h('button', { class: 'hudbtn pausebtn', 'aria-label': 'Pause', tabindex: -1, onclick: () => o.onPause() }, icon('pause'));
+    // Or the field below takes the press for a bell.
+    pause.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.bigBell = h('button', { class: 'bigbell', 'aria-label': 'Ring the bell', tabindex: -1, hidden: true }, icon('bell'));
     // Answer the finger going down, not coming up.
     this.bigBell.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); o.input.last = 'touch'; o.input.ring('touch'); });
