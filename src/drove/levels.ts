@@ -282,7 +282,7 @@ export const DROVE: DroveLevel[] = [
     id: 'neap-tide', name: 'Neap Tide', place: 'Cockle Sands',
     teach: 'Three rivals and one tide, and you only have to be the last one it annoys.',
     hints: [[1, 'Fill up at home first.'], [38, 'Water soon. Be on grass.']],
-    secs: 150, you: 120, loose: 1000, rivals: [{ flock: 80, bot: 2 }, { flock: 80, bot: 1 }, { flock: 80, bot: 1 }], params: { sundownSeconds: 40 },
+    secs: 150, you: 160, loose: 1000, rivals: [{ flock: 80, bot: 2 }, { flock: 80, bot: 1 }, { flock: 80, bot: 1 }], params: { sundownSeconds: 40 },
     land: {
       base: 'sea', w: 120, h: 68,
       spawns: [[20, 51], [100, 17], [20, 17], [100, 51]],

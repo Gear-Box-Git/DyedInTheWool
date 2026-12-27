@@ -262,43 +262,48 @@ export class Sim {
   }
 
   private moveRams(inputs: ArrayLike<RamInput>): void {
+    this.rams.forEach((r, i) => {
+      if (this.stepRam(r, inputs[i])) this.events.push({ type: 'bell', x: r.x, y: r.y, colour: r.colour, ram: i });
+    });
+  }
+
+  /** Walk one ram for one tick. Returns true if its bell rang. Online play also uses this on a copy, to look ahead. */
+  stepRam(r: Ram, q: RamInput | undefined): boolean {
     const { p, terrain: t } = this;
-    for (let i = 0; i < this.rams.length; i++) {
-      const r = this.rams[i], q = inputs[i];
-      let ix = q ? q.x / 127 : 0, iy = q ? q.y / 127 : 0;
-      const l = Math.sqrt(ix * ix + iy * iy);
-      if (l > 1) { ix /= l; iy /= l; }
-      r.run = Math.max(0, r.run - DT);
-      r.cool = Math.max(0, r.cool - DT);
-      if (q && q.bell && r.cool <= 0 && !this.out[r.colour]) {
-        r.run = p.bellSeconds;
-        r.cool = p.bellSeconds + p.bellCooldown;
-        this.events.push({ type: 'bell', x: r.x, y: r.y, colour: r.colour, ram: i });
-      }
-      const a = Math.min(1, p.ramAccel * DT), top = r.run > 0 ? p.ramSpeed * p.bellRam : p.ramSpeed;
-      r.vx += (ix * top - r.vx) * a;
-      r.vy += (iy * top - r.vy) * a;
-      r.x += r.vx * DT;
-      r.y += r.vy * DT;
-      for (let k = 0; k < 2; k++) {
-        const d = t.at(r.x, r.y);
-        if (d < p.ramRadius) {
-          if (d < 0) t.shore(r.x, r.y); else t.grad(r.x, r.y);
-          const m = Math.min(p.ramRadius - d, 0.4);
-          r.x += t.gx * m;
-          r.y += t.gy * m;
-        }
-      }
-      r.x = Math.max(p.ramRadius, Math.min(this.map.w - p.ramRadius, r.x));
-      r.y = Math.max(p.ramRadius, Math.min(this.map.h - p.ramRadius, r.y));
-      const s = Math.sqrt(r.vx * r.vx + r.vy * r.vy);
-      if (s > 0.8) {
-        r.hx += (r.vx / s - r.hx) * 0.3;
-        r.hy += (r.vy / s - r.hy) * 0.3;
-        const m = Math.sqrt(r.hx * r.hx + r.hy * r.hy);
-        if (m > 0.05) { r.hx /= m; r.hy /= m; } else { r.hx = r.vx / s; r.hy = r.vy / s; }
+    let ix = q ? q.x / 127 : 0, iy = q ? q.y / 127 : 0, rang = false;
+    const l = Math.sqrt(ix * ix + iy * iy);
+    if (l > 1) { ix /= l; iy /= l; }
+    r.run = Math.max(0, r.run - DT);
+    r.cool = Math.max(0, r.cool - DT);
+    if (q && q.bell && r.cool <= 0 && !this.out[r.colour]) {
+      r.run = p.bellSeconds;
+      r.cool = p.bellSeconds + p.bellCooldown;
+      rang = true;
+    }
+    const a = Math.min(1, p.ramAccel * DT), top = r.run > 0 ? p.ramSpeed * p.bellRam : p.ramSpeed;
+    r.vx += (ix * top - r.vx) * a;
+    r.vy += (iy * top - r.vy) * a;
+    r.x += r.vx * DT;
+    r.y += r.vy * DT;
+    for (let k = 0; k < 2; k++) {
+      const d = t.at(r.x, r.y);
+      if (d < p.ramRadius) {
+        if (d < 0) t.shore(r.x, r.y); else t.grad(r.x, r.y);
+        const m = Math.min(p.ramRadius - d, 0.4);
+        r.x += t.gx * m;
+        r.y += t.gy * m;
       }
     }
+    r.x = Math.max(p.ramRadius, Math.min(this.map.w - p.ramRadius, r.x));
+    r.y = Math.max(p.ramRadius, Math.min(this.map.h - p.ramRadius, r.y));
+    const s = Math.sqrt(r.vx * r.vx + r.vy * r.vy);
+    if (s > 0.8) {
+      r.hx += (r.vx / s - r.hx) * 0.3;
+      r.hy += (r.vy / s - r.hy) * 0.3;
+      const m = Math.sqrt(r.hx * r.hx + r.hy * r.hy);
+      if (m > 0.05) { r.hx /= m; r.hy /= m; } else { r.hx = r.vx / s; r.hy = r.vy / s; }
+    }
+    return rang;
   }
 
   private densities(): void {

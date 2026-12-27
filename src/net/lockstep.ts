@@ -241,30 +241,8 @@ export class Lockstep implements InputSource {
    * stops a ram, so this is exact, and drawing the ram here makes it answer at once.
    */
   foresee(): { x: number; y: number; hx: number; hy: number } {
-    const { sim, seat } = this, { p, terrain: t, map } = sim, r = { ...sim.rams[seat] };
-    for (let k = sim.tick; k < this.have[seat]; k++) {
-      const q = unpackInput(this.stick(seat, k));
-      let ix = q.x / 127, iy = q.y / 127;
-      const l = Math.sqrt(ix * ix + iy * iy);
-      if (l > 1) { ix /= l; iy /= l; }
-      const a = Math.min(1, p.ramAccel * DT);
-      r.vx += (ix * p.ramSpeed - r.vx) * a; r.vy += (iy * p.ramSpeed - r.vy) * a;
-      r.x += r.vx * DT; r.y += r.vy * DT;
-      for (let n = 0; n < 2; n++) {
-        const d = t.at(r.x, r.y);
-        if (d >= p.ramRadius) continue;
-        t.grad(r.x, r.y);
-        const m = Math.min(p.ramRadius - d, 0.4);
-        r.x += t.gx * m; r.y += t.gy * m;
-      }
-      r.x = Math.max(p.ramRadius, Math.min(map.w - p.ramRadius, r.x));
-      r.y = Math.max(p.ramRadius, Math.min(map.h - p.ramRadius, r.y));
-      const s = Math.sqrt(r.vx * r.vx + r.vy * r.vy);
-      if (s <= 0.8) continue;
-      r.hx += (r.vx / s - r.hx) * 0.3; r.hy += (r.vy / s - r.hy) * 0.3;
-      const m = Math.sqrt(r.hx * r.hx + r.hy * r.hy);
-      if (m > 0.05) { r.hx /= m; r.hy /= m; } else { r.hx = r.vx / s; r.hy = r.vy / s; }
-    }
+    const { sim, seat } = this, r = { ...sim.rams[seat] };
+    for (let k = sim.tick; k < this.have[seat]; k++) sim.stepRam(r, unpackInput(this.stick(seat, k)));
     return { x: r.x, y: r.y, hx: r.hx, hy: r.hy };
   }
 
