@@ -2,7 +2,7 @@
 
 You steer one ram with a bell. Thousands of sheep pour after it like water. Surround a rival flock and it turns your colour.
 
-**[Play it in your browser](https://gear-box-git.github.io/DyedInTheWool/)**, or [download one file](https://github.com/Gear-Box-Git/DyedInTheWool/releases/latest) and double-click it. Nothing to install. It works offline, apart from online play.
+**[Play it in your browser](https://gear-box-git.github.io/DyedInTheWool/)**, or [download it](https://github.com/Gear-Box-Git/DyedInTheWool/archive/refs/heads/gh-pages.zip), unzip, and double-click `index.html`. Nothing to install. It works offline, apart from online play.
 
 ![Red's ram walks through the blue flock, the red sheep pour round both sides, and the ring closes](docs/pictures/surround.webp)
 
