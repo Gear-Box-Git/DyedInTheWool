@@ -3,12 +3,16 @@
  *   node scripts/lab.ts wrap tmp/wrap.png                 nine frames over the whole piece
  *   node scripts/lab.ts wrap tmp/w.png from=4 every=5     a dense strip: twelve frames, five ticks apart, from 4 s
  *   node scripts/lab.ts motion | fights                   numbers only, for every piece of that sort
+ *   node scripts/lab.ts match tmp/m.png map=old-stell levels=3,2 from=90 every=60     two computer rams on a real map
  * Add n=, cols=, crop=x0,y0,x1,y1 to shape the picture, and name=value to change a number from src/sim/params.ts.
  */
 import { writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
 import type { MapDef, Pt } from '../src/sim/mapdef.ts';
 import { DT, PARAMS, TICK_RATE, type Params } from '../src/sim/params.ts';
+import { createBot } from '../src/game/bots.ts';
+import { MAPS } from '../src/maps.ts';
+import type { Bot, BotLevel, MatchConfig } from '../src/contracts.ts';
 import { LOOSE, Sim, type RamInput } from '../src/sim/sim.ts';
 
 const field = (extra: Partial<MapDef> = {}): MapDef => ({
@@ -43,6 +47,9 @@ const ring = (red: number, blue: number, open: number, plan: Plan, x = 57, y = 3
 const still: Plan = () => [[57, 32], [56, 32]];
 const gate = { walls: [[[56, 0], [56, 28]], [[56, 35], [56, 63]]] as Pt[][] };
 
+/** Walk through and turn back after `back` seconds, with or without the bell at five. */
+const through = (back: number, bell: boolean): Plan => (t) => [t < 2 ? [50, 32] : t < back ? [92, 32, bell && t >= 5 && t < 5.1] : [72, 32], [70, 32]];
+
 const pieces: Record<string, Piece> = {
   // How a flock moves.
   walk: { kind: 'motion', map: field({ spawns: [[16, 32], [110, 2]] }), start: [1000, 0], secs: 14, plan: (t) => [[t < 1 ? 16 : t < 9 ? 96 : 40, 32], [110, 2]] },
@@ -50,7 +57,7 @@ const pieces: Record<string, Piece> = {
   jink: { kind: 'motion', map: field({ spawns: [[56, 32], [110, 2]] }), start: [800, 0], secs: 16, plan: (t) => [[[80, 32], [56, 52], [32, 32], [56, 12]][Math.floor(t / 2) % 4] as Goal, [110, 2]] },
   rest: { kind: 'motion', map: field(), start: [1000, 0], secs: 12, plan: () => [[34, 32], [110, 2]] },
   gap: { kind: 'motion', map: field(gate), start: [1200, 0], secs: 20, plan: () => [[80, 32], [110, 2]] },
-  wall: { kind: 'motion', map: field({ walls: [[[56, 12], [56, 63]]] }), start: [1400, 0], secs: 20, plan: (t) => [t < 3 ? [54, 5] : [80, 45], [110, 2]] },
+  wall: { kind: 'motion', map: field({ walls: [[[56, 12], [56, 63]]] }), start: [1400, 0], secs: 20, plan: (t) => [t < 4 ? [50, 4] : t < 6 ? [62, 5] : [80, 45], [110, 2]] },
   part: { kind: 'motion', map: field(), start: [900, 600], secs: 14, plan: () => [[96, 32], [70, 32]] },
   gather: { kind: 'motion', map: field(), start: [60, 60], loose: 1500, secs: 30, plan: (t) => [[34 + 3.2 * t * 0.8, 32 + 18 * Math.sin(t / 2)], [78 - t, 32 + 18 * Math.cos(t / 2)]] },
   // How it fights.
@@ -67,6 +74,7 @@ const pieces: Record<string, Piece> = {
   ringfew: ring(300, 400, 0, still),
   ringopen: ring(900, 300, 0.25, still),
   ringhalf: ring(900, 300, 0.5, still),
+  ...Object.fromEntries([6.5, 7, 7.5, 8, 9, 10].flatMap((b) => [true, false].map((r) => [`${r ? 'bell' : 'walk'}${b}`, { kind: 'fight', map: field(), start: [1000, 800], secs: 20, plan: through(b, r) } as Piece]))),
   // The stand-off somebody saw: the big flock's ram waits outside the ring.
   ringout: ring(1700, 260, 0, () => [[80, 32], [56, 32]], 80, 32),
   ringoff: ring(1700, 260, 0, () => [[66, 32], [56, 32]], 66, 32),
@@ -155,7 +163,16 @@ if (name === 'motion' || name === 'fights') {
   for (const [id, pc] of Object.entries(pieces)) if ((pc.kind === 'motion') === (name === 'motion') && (!only || only.includes(id))) console.log(pc.kind === 'motion' ? motion(id, pc) : fights(id, pc));
 } else {
   // ---------------------------------------------------------------- pictures
-  const pc = pieces[name], s = make(pc), strip = 'from' in opt, total = pc.secs * TICK_RATE;
+  let bots: Bot[] = [];
+  const duel = (): Sim => {
+    const cfg: MatchConfig = {
+      map: MAPS.find((m) => m.id === (opt.map ?? 'home-hill'))!, seed: Number(opt.seed ?? 7), params: over,
+      seats: (opt.levels ?? '2,2').split(',').map((l, i) => ({ colour: i, spawn: i, name: '', driver: { kind: 'bot', level: Number(l) as BotLevel } })),
+    };
+    bots = cfg.seats.map((_, i) => createBot(cfg, i));
+    return new Sim({ ...cfg, rams: cfg.seats });
+  };
+  const s = name === 'match' ? duel() : make(pieces[name]), pc = pieces[name] ?? { map: s.map, secs: 300, plan: () => [] }, strip = 'from' in opt, total = pc.secs * TICK_RATE;
   const shots = Number(opt.n ?? (strip ? 12 : 9)), cols = Number(opt.cols ?? (strip ? 4 : 3)), rows = Math.ceil(shots / cols);
   const from = Number(opt.from ?? 0) * TICK_RATE, every = strip ? Number(opt.every ?? 5) : total / (shots - 1);
   const [X0, Y0, X1, Y1] = (opt.crop ?? `0,0,${pc.map.w},${pc.map.h}`).split(',').map(Number);
@@ -183,10 +200,10 @@ if (name === 'motion' || name === 'fights') {
   for (; t <= total && shot < shots; t++) {
     if (t >= from + shot * every - 0.5) {
       draw(shot++);
-      console.log(`t=${(t / TICK_RATE).toFixed(2)}  red ${s.counts[0]}  blue ${s.counts[1]}  loose ${s.loose}`);
+      console.log(`t=${(t / TICK_RATE).toFixed(2)}  red ${s.counts[0]}  blue ${s.counts[1]}  loose ${s.loose}${bots.map((b) => ` ${(b as unknown as { mode: string }).mode}`).join('')}`);
     }
     const g = pc.plan(t / TICK_RATE, s), a = performance.now();
-    s.step(s.rams.map((r, i) => steer(r, g[i])));
+    s.step(bots.length ? bots.map((b) => b.think(s)) : s.rams.map((r, i) => steer(r, g[i])));
     spent += performance.now() - a;
   }
   console.log(`${(spent / t).toFixed(2)} ms per tick, ${s.n} sheep`);

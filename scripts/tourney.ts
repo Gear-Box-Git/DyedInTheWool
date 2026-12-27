@@ -3,7 +3,7 @@
  *   node scripts/tourney.ts ladder 24            each level against the one below, 24 matches a step
  *   node scripts/tourney.ts equal 40             level 2 against itself: fairness, comebacks, length
  *   node scripts/tourney.ts bell 40              the same ram with and without its bell
- *   node scripts/tourney.ts four 20 | teams 20   four rams, or two pairs
+ *   node scripts/tourney.ts three 20 | four 20 | teams 20   three or four rams, or two pairs
  * It plays on the real maps. Add map=ford,town to choose the land, seed=5000 for a fresh set of matches, and name=value to change a number from src/sim/params.ts.
  */
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -67,6 +67,7 @@ if (!isMainThread) {
     if (suite === 'ladder') for (const s of (opt.steps ?? '1,2,3').split(',').map(Number)) add(`${s} v ${s - 1}`, i, [s, s - 1], [0, 1], sw);
     if (suite === 'equal') add(`${level} v ${level}`, i, [level, level], [0, 1], sw);
     if (suite === 'bell') add('bell v none', i, [level, level], [0, 1], sw, [false, true]);
+    if (suite === 'three') add('three', i, [level, level, level], [0, 1, 2], [0, 1, 2].map((k) => (k + i) % 4));
     if (suite === 'four') add('four', i, [level, level, level, level], [0, 1, 2, 3], [0, 1, 2, 3].map((k) => (k + i) % 4));
     if (suite === 'mixed') add('mixed', i, [0, 1, 2, 3], [0, 1, 2, 3], [0, 1, 2, 3].map((k) => (k + i) % 4));
     if (suite === 'teams') add('teams', i, [level, level, Math.max(0, level - 1), Math.max(0, level - 1)], [0, 0, 1, 1], i % 2 ? [1, 3, 0, 2] : [0, 2, 1, 3]);
