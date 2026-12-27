@@ -274,7 +274,7 @@ export class Sim {
       for (let k = 0; k < 2; k++) {
         const d = t.at(r.x, r.y);
         if (d < p.ramRadius) {
-          t.grad(r.x, r.y);
+          if (d < 0) t.shore(r.x, r.y); else t.grad(r.x, r.y);
           const m = Math.min(p.ramRadius - d, 0.4);
           r.x += t.gx * m;
           r.y += t.gy * m;
@@ -335,7 +335,7 @@ export class Sim {
       this.running[i] = 0;
       if (t.at(x[i], y[i]) < -0.35) {
         // Caught by the water: paddle for the nearest shore.
-        t.grad(x[i], y[i]);
+        t.shore(x[i], y[i]);
         this.swimming[i] = 1;
         wx[i] = wy[i] = 0;
         dx = t.gx; dy = t.gy;
