@@ -4,7 +4,7 @@
  *   node scripts/tourney.ts equal 40             level 2 against itself: fairness, comebacks, length
  *   node scripts/tourney.ts bell 40              the same ram with and without its bell
  *   node scripts/tourney.ts four 20 | teams 20   four rams, or two pairs
- * Add map=ford,town to choose the land and name=value to change a number from src/sim/params.ts.
+ * Add map=ford,town to choose the land, seed=5000 for a fresh set of matches, and name=value to change a number from src/sim/params.ts.
  */
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import type { BotLevel, MatchConfig } from '../src/contracts.ts';
@@ -56,10 +56,10 @@ if (!isMainThread) {
   const maps = (opt.map ?? Object.keys(LAND).join(',')).split(',');
   const level = Number(opt.level ?? 2) as BotLevel;
   const params: Record<string, number> = {};
-  for (const [k, v] of Object.entries(opt)) if (!['map', 'level', 'steps'].includes(k)) params[k] = Number(v);
+  for (const [k, v] of Object.entries(opt)) if (!['map', 'level', 'steps', 'seed'].includes(k)) params[k] = Number(v);
   const jobs: (Job & { tag: string })[] = [];
   const add = (tag: string, i: number, levels: number[], colours: number[], spawns: number[], mute: boolean[] = []) =>
-    jobs.push({ tag, map: maps[(i >> 1) % maps.length], seed: 1000 + (i >> 1) * 7, levels: levels as BotLevel[], colours, spawns, mute, params });
+    jobs.push({ tag, map: maps[(i >> 1) % maps.length], seed: Number(opt.seed ?? 1000) + (i >> 1) * 7, levels: levels as BotLevel[], colours, spawns, mute, params });
   for (let i = 0; i < n; i++) {
     // Every pairing is played twice with the starting places swapped.
     const sw = i % 2 ? [1, 0] : [0, 1];

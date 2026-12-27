@@ -43,12 +43,12 @@ interface Skill {
   /** Picks fights by weakness, joins other people's fights, and plays the clock. */
   wily: boolean;
 }
-const NONE = { bell: 0, bellFlee: 0, bellGraze: false, apart: 8, hold: 0.28, need: 0.7, retreats: false, reads: false, feels: false, traps: false, wily: false };
+const NONE = { bell: 0, bellFlee: 0, bellGraze: false, apart: 24, hold: 0.28, need: 0.7, retreats: false, reads: false, feels: false, traps: false, wily: false };
 const SKILLS: Skill[] = [
   { ...NONE, every: 27, pace: 0.62, slop: 6, wrap: 0 },
   { ...NONE, every: 16, pace: 0.92, slop: 3, wrap: 0.25, bell: 0.1 },
   { ...NONE, every: 11, pace: 1, slop: 1.5, wrap: 0.9, bell: 0.7, bellFlee: 0.4, need: 0.8, retreats: true, reads: true },
-  { every: 8, pace: 1, slop: 0.7, wrap: 1, bell: 1, bellFlee: 1, bellGraze: true, apart: 8, hold: 0.4, need: 0.8, retreats: true, reads: true, feels: true, traps: true, wily: true },
+  { every: 8, pace: 1, slop: 0.7, wrap: 1, bell: 1, bellFlee: 1, bellGraze: true, apart: 24, hold: 0.4, need: 0.8, retreats: true, reads: true, feels: true, traps: true, wily: true },
 ];
 
 type Mode = 'gather' | 'wander' | 'head' | 'round' | 'close' | 'snipe' | 'away' | 'trap';
@@ -403,7 +403,8 @@ class Ram implements Bot {
     this.foe = foe;
     const dx = f.x - me.x, dy = f.y - me.y, l = Math.sqrt(dx * dx + dy * dy);
     if (l > 0.5) { this.ux = dx / l; this.uy = dy / l; }
-    if (this.ally >= 0 && this.skill.reads) this.start('head', 7, sim);
+    // Two rams of one colour: one leans on the front while the other goes round the back.
+    if (this.ally >= 0 && this.skill.reads && this.seat < this.ally) this.start('head', 7, sim);
     else if (this.rng.next() < this.skill.wrap && l > 5) this.start('round', 5 + l / 6 + f.r / 3, sim);
     else this.start('head', this.rng.range(4, 7), sim);
     this.chase(sim, me, 0);
@@ -412,7 +413,6 @@ class Ram implements Bot {
   /** Keep the goal of a fight up to date as the rival moves. */
   private chase(sim: Sim, me: Flock, age: number): void {
     const f = this.seen.flocks[this.foe];
-    const r = sim.rams[this.seat];
     if (this.skill.feels && this.press(sim, me)) return;
     if (this.mode === 'snipe') { if (!this.snipe(sim, me)) this.until = 0; return; }
     if (this.mode === 'round') {
@@ -424,7 +424,7 @@ class Ram implements Bot {
           const k = j * this.bw + i;
           if (b[k] && ((i + 0.5) * BLOCK - f.x) * this.ux + ((j + 0.5) * BLOCK - f.y) * this.uy > f.r * 0.3) behind += b[k];
         }
-      if (age > 1.5 && behind > me.n * this.skill.hold) {
+      if (age > 1.5 && behind > this.seen.flocks[this.me].n * this.skill.hold) {
         this.start('close', 7, sim);
       } else {
         this.aim(sim, f.x + this.ux * out, f.y + this.uy * out);
@@ -436,17 +436,6 @@ class Ram implements Bot {
       }
     }
     if (this.mode === 'close') { this.aim(sim, f.x, f.y); return; }
-    // Head on. Two rams of one colour come from both sides.
-    if (this.ally >= 0 && this.skill.reads) {
-      const a = sim.rams[this.ally];
-      let px = r.x - a.x, py = r.y - a.y;
-      const l = Math.sqrt(px * px + py * py);
-      if (l > 1) { px /= l; py /= l; } else { px = this.seat < this.ally ? 1 : -1; py = 0; }
-      const gap = age < 4 ? f.r + 3 : f.r * 0.35;
-      this.aim(sim, f.x + px * gap, f.y + py * gap);
-      if (age < 1 && this.reach(this.gx, this.gy) > 18 && this.rng.next() < this.skill.bell * 0.4) this.wantBell = true;
-      return;
-    }
     this.aim(sim, f.x, f.y);
     if (this.reach(f.x, f.y) > 16 && this.rng.next() < this.skill.bell * 0.15) this.wantBell = true;
   }
