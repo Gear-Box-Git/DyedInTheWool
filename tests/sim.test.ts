@@ -75,10 +75,59 @@ describe('the fight', () => {
     run(s, 26, (t) => [t < 3 ? [50, 32] : [38, 32], [36, 32]]);
     expect(s.counts[0]).toBeGreaterThan(860);
   });
+  it('melts a shut ring from the edge in within a few seconds, even when the trapped ram stands still', () => {
+    for (const [out, inside] of [[700, 200], [1200, 500]]) {
+      const s = new Sim({ map: field({ spawns: [[57, 32], [56, 32], [1, 1], [1, 1]] }), rams: [{ colour: 0, spawn: 0 }, { colour: 1, spawn: 1 }], seed: 7, start: [out, inside], loose: 0 });
+      // Blue in a disc, red packed in a ring round it.
+      let r = 0, b = 0;
+      for (let i = 0; i < s.n; i++) {
+        const k = s.colour[i] === 1 ? b++ : inside + 60 + r++, d = 0.52 * Math.sqrt(k + 0.5), a = k * 2.399963;
+        s.x[i] = s.px[i] = 56 + d * Math.cos(a); s.y[i] = s.py[i] = 32 + d * Math.sin(a);
+      }
+      let edge = 0, turns = 0, t = 0;
+      for (; s.counts[1] > inside * 0.1 && t < 12 * TICK_RATE; t++) {
+        s.step([towards(s.rams[0], [57, 32]), towards(s.rams[1], [56, 32])]);
+        for (const e of s.events) if (e.type === 'turn') { turns++; if (Math.hypot(e.x - 56, e.y - 32) > 0.52 * Math.sqrt(inside) * 0.45) edge++; }
+      }
+      expect(t / TICK_RATE).toBeGreaterThan(2);
+      expect(t / TICK_RATE).toBeLessThan(8);
+      expect(edge / turns).toBeGreaterThan(0.6);
+    }
+  });
+  it('does not flip the same sheep back and forth on an even front', () => {
+    const s = duel(field(), [1000, 1000]);
+    let turns = 0;
+    for (let k = 0; k < 20 * TICK_RATE; k++) {
+      s.step([towards(s.rams[0], [52, 32]), towards(s.rams[1], [58, 32])]);
+      turns += s.events.filter((e) => e.type === 'turn').length;
+    }
+    expect(turns).toBeLessThan(400);
+  });
+  it('rewards waiting behind a gate over rushing through it', () => {
+    const go = (stay: number[]) => {
+      const s = duel(field({ walls: [[[56, 0], [56, 28]], [[56, 35], [56, 63]]] }), [800, 1300]);
+      run(s, 24, () => [stay, stay[0] < 56 ? [36, 32] : [70, 32]]);
+      return s.counts[0];
+    };
+    expect(go([38, 32])).toBeGreaterThan(go([72, 32]) + 200);
+  });
   it('turns a sheep only after it has faded', () => {
     const s = duel(field(), [300, 300]);
     run(s, 10, () => [[56, 32], [50, 32]]);
     for (let i = 0; i < s.n; i++) { expect(s.dye[i]).toBeGreaterThan(0); expect(s.dye[i]).toBeLessThanOrEqual(1); }
+  });
+});
+
+describe('the smaller flock', () => {
+  it('is quicker on its feet', () => {
+    const front = (start: number[]) => {
+      const s = duel(field(), start);
+      run(s, 5, () => [[90, 5], [90, 60]]);
+      let x = 0;
+      for (let i = 0; i < s.n; i++) if (s.colour[i] === 0) x += s.x[i] / start[0];
+      return x;
+    };
+    expect(front([100, 900])).toBeGreaterThan(front([100, 100]) + 1);
   });
 });
 

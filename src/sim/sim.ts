@@ -98,6 +98,8 @@ export class Sim {
   readonly colours: number[] = [];
   readonly counts = new Int32Array(COLOURS);
   loose = 0;
+  /** See weighUp. Worked out afresh every tick. */
+  private readonly behind = new Float64Array(COLOURS);
   readonly out = new Uint8Array(COLOURS);
   private readonly empty = new Float32Array(COLOURS);
 
@@ -211,6 +213,13 @@ export class Sim {
     return this.phase === 'gather' ? 1 - (1 - p.gatherShove) * Math.min(1, (4 * this.loose) / Math.max(1, this.n)) : 1;
   }
 
+  /** How far each flock is below an even share of the dyed sheep: 0 at or above it, 1 with nothing left. */
+  private weighUp(): void {
+    let all = 0, m = 0;
+    for (const c of this.colours) if (!this.out[c]) { all += this.counts[c]; m++; }
+    for (const c of this.colours) this.behind[c] = all > 0 ? Math.max(0, 1 - (this.counts[c] * m) / all) : 0;
+  }
+
   private place(start: number[], loose: number): void {
     const { rng, terrain: t, map } = this;
     let k = 0;
@@ -262,6 +271,7 @@ export class Sim {
     this.events = [];
     if (this.phase === 'over') return;
     this.tick++;
+    this.weighUp();
     const flooded = this.terrain.setTime(this.time);
     this.moveRams(inputs);
     if (this.tick % 3 === 0) this.densities();
@@ -408,7 +418,7 @@ export class Sim {
   }
 
   private steer(): void {
-    const { p, x, y, vx, vy, wx, wy, colour, terrain: t, rams } = this;
+    const { p, x, y, vx, vy, wx, wy, colour, friends, terrain: t, rams } = this;
     for (let i = 0; i < this.n; i++) {
       const c = colour[i];
       this.px[i] = x[i]; this.py[i] = y[i];
@@ -440,7 +450,9 @@ export class Sim {
             if (d > 0.01) { dx = ex / d; dy = ey / d; }
           } else if (fl.sample(x[i], y[i])) { dx = fl.ox; dy = fl.oy; }
           wx[i] = dx; wy[i] = dy;
-          speed = p.sheepSpeed * (0.92 + 0.16 * this.quirk[i]);
+          speed = p.sheepSpeed * (0.92 + 0.16 * this.quirk[i]) * (1 + p.swift * this.behind[c])
+            // With room to run it runs; in the thick of the flock it shuffles. That is what draws a moving flock out into a stream.
+            * (1 + p.pour * (0.75 - Math.min(friends[i], 6) / 6));
           if (run) {
             this.running[i] = 1;
             speed = p.sheepSpeed * p.bellSpeed * (0.8 + 0.4 * this.quirk[i]);
@@ -651,7 +663,7 @@ export class Sim {
       if (f > 0) {
         calm[i] = 0;
         // Shoving back holds a rival off: an even shove only wears both sheep pale. What is left over turns them.
-        const held = give[i] * p.resist, even = f < held ? f : held, rate = p.shoveRate * scale * DT;
+        const held = give[i] * p.resist, even = f < held ? f : held, rate = p.shoveRate * scale * DT * (1 - p.grit * this.behind[c]);
         if (dye[i] > p.worn) dye[i] = Math.max(p.worn, dye[i] - even * rate);
         dye[i] -= (f - even) * rate;
         if (dye[i] <= 0) {
@@ -663,7 +675,7 @@ export class Sim {
         }
       } else {
         calm[i] += DT;
-        if (calm[i] > p.healDelay && dye[i] < 1) dye[i] = Math.min(1, dye[i] + (p.healBase + p.healPerFriend * Math.min(friends[i], 6)) * DT);
+        if (calm[i] > p.healDelay && dye[i] < 1) dye[i] = Math.min(1, dye[i] + (p.healBase + p.healPerFriend * Math.min(friends[i], 6)) * DT * (1 + p.mend * this.behind[c]));
       }
     }
   }

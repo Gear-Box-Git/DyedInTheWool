@@ -9,13 +9,15 @@ export const PARAMS = {
   ramRadius: 0.8,
   /** Sheep are nudged out of this circle so a ram is never buried. */
   ramClear: 1.7,
-  sheepSpeed: 7.0,
+  sheepSpeed: 7.3,
   ramSpeed: 9.5,
   /** How fast a sheep changes its velocity (1/s). */
   sheepAccel: 9,
   ramAccel: 14,
   /** How much of its speed a stuck sheep gives up. */
   lean: 0.6,
+  /** How much faster a sheep with nobody round it goes than one in the thick of the flock. */
+  pour: 0.4,
   /** Constraint passes per tick. More is stiffer. */
   iterations: 4,
   stiffness: 0.8,
@@ -31,7 +33,7 @@ export const PARAMS = {
   flowEvery: 5,
 
   /** Dye drained per second by one rival shoving straight on at full strength. */
-  shoveRate: 1.15,
+  shoveRate: 0.8,
   /** Share of a full shove given by a sheep that is touching but not pushing that way. */
   shoveSide: 0.06,
   /** How much of a shove is held off by shoving back. At 1 an even front turns nobody. */
@@ -48,13 +50,17 @@ export const PARAMS = {
   joinDye: 0.35,
   turnDye: 0.3,
   /** How much the flock that is deeper right here out-shoves the thinner one. A straight front is even; a pocket melts. */
-  depth: 0.6,
+  depth: 0.8,
   /** Rounds of spreading when depth is measured: 8 looks about 12 units round. Walls block it, gates let a little by. */
   depthReach: 8,
   /** Extra sideways shove for the deeper flock, so the last of a pocket does not linger. */
   pocket: 0.8,
   /** Small flocks shove harder. 0 turns it off. */
-  underdog: 1,
+  underdog: 1.3,
+  /** A flock below its fair share is quicker on its feet, heals faster and fades slower: at most by these shares, with next to nothing left. */
+  swift: 0.2,
+  mend: 1.5,
+  grit: 0.2,
 
   bellSeconds: 3,
   bellCooldown: 12,
