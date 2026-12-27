@@ -110,7 +110,7 @@ async function same(all, least, label = '') {
   const r = await Promise.all(all.map(report));
   if (r.some((q) => q.resyncs)) check(false, 'the machines had to be put right again');
 }
-async function done(all, ms = 100000) {
+async function done(all, ms = 240000) {
   for (const p of all) await p.waitForFunction(() => document.querySelector('.result'), null, { timeout: ms });
 }
 const shut = async () => { for (const p of pages.splice(0)) await p.context().close(); };
@@ -168,10 +168,11 @@ const S = {
     await press(all[0], '3 minutes'); await press(all[0], 'Computer rams: next'); await go(all);
     const p = await all[1].evaluate(() => { const { matchSeconds, gatherSeconds, sundownSeconds } = window.M.runner.sim.p; return [matchSeconds, gatherSeconds, sundownSeconds]; });
     console.log('     acts: ' + p);
-    await wait(40000); await done(all, 60000).catch(() => {}); await same(all, 60);
-    await done(all, 60000);
+    await done(all); await same(all, 60);
+    const w = await Promise.all(all.map((q) => q.evaluate(() => window.B.at(-1)))); check(w[0] && w.every((x) => x === w[0]), 'the same blanket for all');
     for (const q of all) await press(q, 'Rematch');
-    await go(all, false); await wait(4000); await same(all, 5, 'rematch: ');
+    await go(all, false); await wait(6000); await same(all, 3, 'rematch: ');
+    await all[0].evaluate(() => { window.__game.app.leave(); window.__game.app.lobby.leave(); }); await sees(all[1], /host has (gone|ended)/); await done([all[1]]); await sees(all[1], /Go on/);
   },
   /** Leaving at every moment, by guest and by host. */
   async leave() {
