@@ -129,9 +129,11 @@ const DETAIL = [
   { body: 64, tuft: 14, head: [7, 5], ear: [4, 3], leg: 4 },
   { body: 34, tuft: 8, head: [5, 3], ear: [3, 2], leg: 3 },
   { body: 16, tuft: 0, head: [4, 3], ear: [0, 0], leg: 0 },
+  // A few pixels tall: no legs, and the plainest head.
+  { body: 24, tuft: 6, head: [4, 3], ear: [0, 0], leg: 0 },
 ] as const;
 
-export function sheepGeometry(level: 0 | 1 | 2 | 3): THREE.InstancedBufferGeometry {
+export function sheepGeometry(level: 0 | 1 | 2 | 3 | 4): THREE.InstancedBufferGeometry {
   const d = DETAIL[level], s = new Shape(4), slim = level === 3 ? 0.95 : 1;
   s.wool(
     {
@@ -174,7 +176,7 @@ export class FlockLayer implements Layer {
   readonly effects: Effects;
   readonly rams: Rams;
   /** Sheep drawn at each level last frame, near to far. */
-  readonly drawn = [0, 0, 0];
+  readonly drawn = [0, 0, 0, 0];
 
   private readonly data: Float32Array;
   private readonly tex: THREE.DataTexture;
@@ -203,6 +205,7 @@ export class FlockLayer implements Layer {
   private readonly camera = { ready: false, m: new THREE.Matrix4(), persp: true, px: 1 };
   private near = 60;
   private mid = 18;
+  private far = 8;
 
   constructor(scene: THREE.Scene, sim: Sim, opts: ViewOptions, quality: Quality) {
     this.scene = scene;
@@ -237,7 +240,7 @@ export class FlockLayer implements Layer {
     depth.onBeforeCompile = (s) => this.inject(s, true);
     depth.customProgramCacheKey = () => 'sheep-depth';
     this.trash.push(wool, bare, depth);
-    for (const level of [0, 1, 2] as const) {
+    for (const level of [0, 1, 2, 4] as const) {
       const l = this.lod(sheepGeometry(level), wool, n);
       l.mesh.receiveShadow = true;
       this.lods.push(l);
@@ -343,6 +346,7 @@ export class FlockLayer implements Layer {
     // Screen height in pixels of one world unit at which a sheep earns its next level of detail.
     this.near = q === 'high' ? 34 : q === 'medium' ? 52 : 90;
     this.mid = q === 'high' ? 11 : q === 'medium' ? 17 : 30;
+    this.far = q === 'high' ? 5 : q === 'medium' ? 8 : 14;
     this.shadow.mesh.visible = q !== 'low';
     this.blob.mesh.visible = q === 'low';
     this.rams.setQuality(q);
@@ -411,9 +415,9 @@ export class FlockLayer implements Layer {
     const { sim, data: d, fx, fy, lx, ly, sx, sy, dye, popAge, popSize, size, lods, camera, shadow, time } = this;
     const { x, y, px, py, wx, wy, jam, press, colour, calm, quirk, swimming, friends } = sim;
     const e = camera.m.elements, m0 = e[0], m1 = e[1], m3 = e[3], m8 = e[8], m9 = e[9], m11 = e[11], m12 = e[12], m13 = e[13], m15 = e[15];
-    const ready = camera.ready, scale = camera.px, near = this.near, mid = this.mid;
-    const ids0 = lods[0].ids, ids1 = lods[1].ids, ids2 = lods[2].ids, idsS = shadow.ids;
-    let n0 = 0, n1 = 0, n2 = 0, nS = 0;
+    const ready = camera.ready, scale = camera.px, near = this.near, mid = this.mid, tiny = this.far;
+    const ids0 = lods[0].ids, ids1 = lods[1].ids, ids2 = lods[2].ids, ids3 = lods[3].ids, idsS = shadow.ids;
+    let n0 = 0, n1 = 0, n2 = 0, n3 = 0, nS = 0;
     const live = dt > 1e-5, inv = live ? 1 / dt : 0;
     const kv = live ? 1 - Math.exp(-dt * 7) : 0, kf = 1 - Math.exp(-dt * 18), ks = 1 - Math.exp(-dt * 5), kq = 1 - Math.exp(-dt * 10), kd = 1 - Math.exp(-dt * 6);
     const spots = this.rams.places, ns = spots.length;
@@ -500,13 +504,13 @@ export class FlockLayer implements Layer {
         if (cx > edge || cx < -edge || cy > edge || cy < -edge) continue;
         big = scale / w;
       }
-      if (big > near) ids0[n0++] = i; else if (big > mid) ids1[n1++] = i; else ids2[n2++] = i;
+      if (big > near) ids0[n0++] = i; else if (big > mid) ids1[n1++] = i; else if (big > tiny) ids2[n2++] = i; else ids3[n3++] = i;
       idsS[nS++] = i;
     }
-    this.show(lods[0], n0); this.show(lods[1], n1); this.show(lods[2], n2);
+    this.show(lods[0], n0); this.show(lods[1], n1); this.show(lods[2], n2); this.show(lods[3], n3);
     if (this.shadow.mesh.visible) this.show(this.shadow, nS);
     if (this.blob.mesh.visible) { this.blob.ids.set(idsS.subarray(0, nS)); this.show(this.blob, nS); }
-    this.drawn[0] = n0; this.drawn[1] = n1; this.drawn[2] = n2;
+    this.drawn[0] = n0; this.drawn[1] = n1; this.drawn[2] = n2; this.drawn[3] = n3;
   }
 
   private show(l: Lod, n: number): void {
