@@ -139,7 +139,7 @@ export const DROVE: DroveLevel[] = [
     teach: 'Stop well past a rival flock and yours will pour round both sides to follow.',
     hints: [[1, 'Do not stop at the front. Go through and out the back.'], [9, 'Now they are behind them too. Walk back through.']],
     secs: 90, you: 420, rivals: [{ flock: 380, bot: 'idle' }],
-    land: { w: 104, h: 58, woods: [blob(98, 5, 9, 8, [1, 1.1, 0.9])], spawns: four([20, 29], [54, 29]), trees: [[8, 8], [40, 6], [96, 50], [28, 52]], walls: [[[70, 0], [72, 6]], [[74, 58], [72, 52]]] },
+    land: { w: 104, h: 58, woods: [[[91, 0], [89, 5], [93, 10], [98, 11], [104, 13], [104, 0]]], spawns: four([20, 29], [54, 29]), trees: [[8, 8], [40, 6], [96, 50], [28, 52]], walls: [[[70, 0], [72, 6]], [[74, 58], [72, 52]]] },
     goal: { kind: 'turn', n: 135 }, stars: ['time', 45, 20],
   }),
   level({
@@ -147,7 +147,7 @@ export const DROVE: DroveLevel[] = [
     teach: 'Once your flock is round the far side, turn back into the middle and shut them in.',
     hints: [[1, 'Go through, wait until they are half round, then come back.'], [30, 'Stand by the other ram. It hates that.']],
     secs: 100, you: 480, rivals: [{ flock: 300, bot: 0 }],
-    land: { w: 104, h: 58, houses: [{ x: 9, y: 9, w: 9, h: 6.5 }], water: [blob(98, 54, 11, 8, [1, 0.94, 1.06])], spawns: four([18, 34], [60, 27]), trees: [[21, 6], [34, 7], [94, 8], [82, 51], [46, 52]], walls: [[[0, 20], [10, 22], [16, 18]]] },
+    land: { w: 104, h: 58, houses: [{ x: 9, y: 9, w: 9, h: 6.5 }], water: [[[86, 58], [86, 53], [91, 48], [97, 46], [104, 47], [104, 58]]], spawns: four([18, 34], [60, 27]), trees: [[21, 6], [34, 7], [94, 8], [82, 51], [46, 52]], walls: [[[0, 20], [10, 22], [16, 18]]] },
     goal: { kind: 'turn', n: 200 }, stars: ['time', 50, 25],
   }),
   level({
@@ -169,7 +169,7 @@ export const DROVE: DroveLevel[] = [
     hints: [[1, 'You are outnumbered. Keep moving and keep together.'], [22, 'When they go pale, take them off somewhere quiet.']],
     secs: 75, you: 360, rivals: [{ flock: 460, bot: 1 }],
     land: {
-      woods: [blob(5, 58, 13, 9, [1, 0.92, 1.08])], houses: [{ x: 101, y: 9, w: 9, h: 6.5 }],
+      woods: [[[0, 50], [8, 49], [15, 52], [18, 58], [16, 63], [0, 63]]], houses: [{ x: 101, y: 9, w: 9, h: 6.5 }],
       w: 112, h: 63, spawns: four([24, 32], [88, 32]),
       walls: [[[36, 16], [52, 14], [56, 24]], [[56, 39], [60, 49], [76, 47]]],
       trees: [[56, 31], [9, 8], [80, 7], [104, 54], [28, 56]],
