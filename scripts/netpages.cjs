@@ -18,7 +18,8 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   const vite = await createServer({ root, server: { port: 5187, strictPort: true, hmr: false }, logLevel: 'error' });
   await vite.listen();
   const broker = await startBroker(9187, { expire: 1500 });
-  const browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
+  // MDNS=1 keeps the browser's habit of hiding local addresses, which needs multicast to work on this machine.
+  const browser = await chromium.launch({ args: process.env.MDNS ? [] : ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const url = (hash = '', b = 'ws://localhost:9187/peerjs') => `http://localhost:5187/dev/net.html?auto&broker=${encodeURIComponent(b)}${hash}`;
   const open = async (u = url()) => {
     const page = await (await browser.newContext()).newPage();
@@ -111,6 +112,25 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
       await compare(pages, 4);
       const r = await pages[0].evaluate(() => window.report());
       check(r.tick > 140, 'the other one plays on');
+      // Spoil one copy on purpose: the host has to send its own over the real line.
+      await pages[1].evaluate(() => { const m = window.lobby.match.runner.sim; for (let i = 0; i < 99; i++) m.x[i] += 0.2; });
+      await until(pages[1], () => window.report().resyncs === 1);
+      await wait(1000);
+      for (const p of pages) await p.evaluate(() => { for (const k in window.hashes) delete window.hashes[k]; });
+      await wait(4000);
+      await compare(pages, 3);
+      // And one whose machine locks up.
+      const t = Date.now(), stuck = pages[1].evaluate(() => { const e = Date.now() + 13000; while (Date.now() < e); });
+      await wait(3000);
+      console.log('     ' + (await pages[0].evaluate(() => window.lobby.match.waitText)));
+      await until(pages[0], () => window.report().gone[1] !== null);
+      check(Math.abs(Date.now() - t - 8200) < 900, `it is replaced after ${Date.now() - t} ms: ${(await state(pages[0])).notice}`);
+      const was = (await pages[0].evaluate(() => window.report())).tick;
+      await wait(2000);
+      check((await pages[0].evaluate(() => window.report())).tick > was + 50, 'and the match goes on');
+      await stuck;
+      await until(pages[1], () => window.lobby.state.status === 'idle');
+      check(/silent/.test((await state(pages[1])).error), (await state(pages[1])).error + ' / ' + (await pages[1].evaluate(() => window.report())).end);
       await close(pages);
     }
     if (want.includes('wrong')) {
