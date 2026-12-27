@@ -186,9 +186,10 @@ export class Hud {
     const { sim, toScreen } = this.o, on = sim.time < this.namesUntil && sim.phase !== 'over';
     this.names.classList.toggle('bye', !on);
     if (!on) return;
+    const wide = this.el.clientWidth;
     for (const [i, el] of this.tags) {
       const r = sim.rams[i], a = toScreen(r.x, r.y), b = toScreen(r.x + 2.6, r.y);
-      el.style.transform = `translate(${a.x.toFixed(1)}px,${(a.y + (b.x - a.x)).toFixed(1)}px) translateX(-50%)`;
+      el.style.transform = `translate(${Math.max(44, Math.min(wide - 44, a.x)).toFixed(1)}px,${(a.y + (b.x - a.x)).toFixed(1)}px) translateX(-50%)`;
     }
   }
 
@@ -211,6 +212,7 @@ export class Hud {
     for (const b of this.bells) {
       const r = sim.rams[b.ram], ready = r.cool <= 0;
       b.el.style.setProperty('--fill', `${Math.round((1 - r.cool / full) * 100)}%`);
+      b.el.classList.toggle('spent', !!sim.out[r.colour]);
       if (ready !== b.ready) {
         b.el.classList.toggle('ready', ready);
         if (b.ready !== null) b.el.title = ready ? 'Bell ready' : 'Bell resting';
@@ -219,7 +221,11 @@ export class Hud {
     }
     const touch = input.last === 'touch';
     this.bigBell.hidden = !touch;
+    this.el.classList.toggle('thumbs', touch && this.bells.length === 1);
     if (touch && this.bells[0]) {
+      // Never hide the ram behind its own bell.
+      const r = sim.rams[this.bells[0].ram], at = this.o.toScreen(r.x, r.y), b = this.bigBell, near = b.offsetWidth * 0.85;
+      b.classList.toggle('thin', Math.abs(at.x - b.offsetLeft - b.offsetWidth / 2) < near && Math.abs(at.y - b.offsetTop - b.offsetHeight / 2) < near);
       this.bigBell.style.setProperty('--fill', this.bells[0].el.style.getPropertyValue('--fill'));
       this.bigBell.classList.toggle('ready', !!this.bells[0].ready);
     }

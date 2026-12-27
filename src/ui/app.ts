@@ -64,6 +64,7 @@ export class App {
   private screen: Screen | null = null;
   private launch: Launch | null = null;
   private shownAt = 0;
+  private holdUntil = 0;
   private pads = 0;
   private readonly left = new Map<string, string>();
   private portraits: ReturnType<typeof createPortraits> | null = null;
@@ -86,8 +87,11 @@ export class App {
     window.addEventListener('keydown', wake);
     // A press meant for the last page must not land on this one: the second half of a double click, or a bell rung at the final whistle.
     this.layer.addEventListener('click', (e) => {
-      const age = performance.now() - this.shownAt;
-      if (age < (this.screen?.hold ?? 0) || (e.detail > 1 && age < 450)) { e.preventDefault(); e.stopPropagation(); return; }
+      const now = performance.now(), age = now - this.shownAt;
+      // Somebody still hammering a button gets a little longer, but not for ever.
+      const held = now < this.holdUntil;
+      if (held) this.holdUntil = Math.min(this.shownAt + 4000, Math.max(this.holdUntil, now + 500));
+      if (held || (e.detail > 1 && age < 450)) { e.preventDefault(); e.stopPropagation(); return; }
       const b = (e.target as Element).closest('button');
       if (b && this.screen?.key) this.left.set(this.screen.key, label(b));
     }, true);
@@ -116,6 +120,7 @@ export class App {
     this.nav.root = s.el;
     this.nav.settle();
     this.shownAt = performance.now();
+    this.holdUntil = this.shownAt + (s.hold ?? 0);
     const from = s.key ? this.left.get(s.key) : undefined, items = this.nav.items();
     this.nav.focus((from && items.find((b) => label(b) === from)) || (s.el.querySelector<HTMLElement>('[data-first]') ?? items[0]));
   }

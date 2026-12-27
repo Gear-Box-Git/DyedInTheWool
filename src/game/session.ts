@@ -192,7 +192,7 @@ export class Stage {
     if (!this.taught && sim.tick === 20 && m.mine.length === 1) {
       // Once per visit is enough. Levels have their own words.
       this.taught = true;
-      const how = { touch: 'Drag anywhere to walk.', mouse: 'Your ram walks to the pointer. Arrow keys work too.', pad: 'Use the stick to walk.', keys: 'Arrows or W A S D to walk. The mouse works too.' }[this.input.last];
+      const how = { touch: innerHeight > innerWidth ? 'Drag anywhere to walk. Turn the phone sideways for a bigger hill.' : 'Drag anywhere to walk.', mouse: 'Your ram walks to the pointer. Arrow keys work too.', pad: 'Use the stick to walk.', keys: 'Arrows or W A S D to walk. The mouse works too.' }[this.input.last];
       if (!m.opts.level) m.hud.note(how, -1, 5500);
     }
     if (!m.bellTaught && sim.tick % 15 === 0) this.teachBell(m, sim);

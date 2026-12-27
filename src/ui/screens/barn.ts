@@ -39,7 +39,7 @@ export function blanketCanvas(data: BlanketData, knit: boolean, done?: () => voi
 export function barnScreen(app: App): Screen {
   const back = () => app.go(titleScreen), all = app.barn.all();
   const peg = (b: BlanketData, i: number) => {
-    const c = h('canvas', { width: 170, height: 190, 'aria-hidden': 'true' });
+    const c = h('canvas', { width: 220, height: 246, 'aria-hidden': 'true' });
     drawSwatch(c, b.rows);
     return h('button', { class: 'peg', 'data-first': i === 0, 'aria-label': `${b.title}, ${b.mapName}, ${day(b.when)}`, onclick: () => app.go((a) => hungScreen(a, b)) },
       c, h('span', { class: b.winner >= 0 ? `c${b.winner}` : 'c4' }, b.mapName));
