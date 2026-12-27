@@ -189,9 +189,11 @@ export class Sim {
   get timeLeft(): number {
     return Math.max(0, this.p.matchSeconds - this.time);
   }
-  /** Sundown makes every shove count for more. */
+  /** Shoves are soft in the first minute while there are still plenty of loose sheep about, and count for more at sundown. */
   get shoveScale(): number {
-    return this.phase === 'sundown' ? this.p.sundownShove : 1;
+    const { p } = this;
+    if (this.phase === 'sundown') return p.sundownShove;
+    return this.phase === 'gather' ? 1 - (1 - p.gatherShove) * Math.min(1, (4 * this.loose) / Math.max(1, this.n)) : 1;
   }
 
   private place(start: number[], loose: number): void {

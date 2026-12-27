@@ -65,6 +65,8 @@ export const PARAMS = {
   matchSeconds: 300,
   gatherSeconds: 60,
   sundownSeconds: 60,
+  /** Shoving in the first minute, so that nobody is knocked out before they have a flock. */
+  gatherShove: 0.5,
   sundownShove: 2,
 } as const;
 
