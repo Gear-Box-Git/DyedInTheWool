@@ -93,6 +93,7 @@ input[type='text'] { font: 700 1.15rem/1.2 var(--text); color: var(--ink); backg
 .face { display: grid; grid-template-columns: 5.2rem 1fr; gap: .7rem; align-items: center; text-align: left; width: 100%; background: transparent; color: inherit; padding: 0; position: relative; clip-path: none; }
 .face[aria-pressed='true'] { background: transparent; color: inherit; } .face:hover { transform: none; }
 .keyed .face:focus { box-shadow: 0 0 0 .22rem #fff, 0 0 0 .42rem var(--ink); }
+.face img, .seats img { background: linear-gradient(#dfe6c4 58%, #a9bd62 58%); }
 .face img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: .2rem; }
 .who b { display: block; font: 400 1.5rem/1.05 var(--cut); } .who small { display: block; font-weight: 400; font-size: .85rem; line-height: 1.3; margin-top: .2rem; }
 .face em { position: absolute; left: -.2rem; top: -.2rem; font: 400 1.1rem/1 var(--cut); background: var(--ink); color: var(--wool); padding: .25em .5em .35em; clip-path: var(--snip); }
