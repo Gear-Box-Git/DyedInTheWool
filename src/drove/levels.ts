@@ -178,16 +178,16 @@ export const DROVE: DroveLevel[] = [
   }),
   level({
     id: 'dinner-bell', name: 'The Dinner Bell', place: 'Slaty Gate',
-    teach: 'Ring the bell and your flock runs at double speed for three seconds. Then it needs twelve to rest.',
-    hints: [[0.5, '{bell} to ring. You are late, so ring it now.'], [15.2, 'The bell is ready again. {bell}.'], [30.2, 'And once more.']],
-    secs: 38, you: 150,
+    teach: 'Ring the bell and your flock runs at double speed for three seconds. Then it needs a rest.',
+    hints: [[0.5, '{bell} to ring. You are late, so ring it now.'], [10.2, 'The bell is ready again. {bell}.'], [20.2, 'And again. They like it really.']],
+    secs: 35, you: 150, params: { bellCooldown: 7 },
     land: {
       houses: [{ x: 46, y: 5, w: 9, h: 6.5 }], 
       w: 120, h: 60, spawns: four([10, 10]),
       walls: [[[0, 20], [40, 21], [103, 20]], [[17, 41], [70, 40], [120, 41]]],
       trees: [[24, 4], [66, 5], [96, 5], [54, 30], [104, 52], [30, 54]],
     },
-    goal: { kind: 'fold', n: 120, fold: { kind: 'rect', x: 72, y: 50.5, w: 22, h: 15 } }, stars: ['time', 36, 34],
+    goal: { kind: 'fold', n: 120, fold: { kind: 'rect', x: 72, y: 50.5, w: 22, h: 15 } }, stars: ['time', 34, 32],
   }),
   level({
     id: 'both-sides', name: 'Backs to the Water', place: 'Otter Beck',
@@ -207,7 +207,7 @@ export const DROVE: DroveLevel[] = [
     hints: [[1, 'Go and stand in the ford, and stay there.'], [30, 'Do not go visiting. Let them come.']],
     secs: 100, you: 400, rivals: [{ flock: 800, bot: 1 }],
     land: { w: 108, h: 60, spawns: four([28, 30], [80, 30]), water: [river1, river2], trees: [[10, 7], [36, 9], [72, 6], [98, 10], [94, 52], [14, 52], [70, 53]] },
-    goal: { kind: 'turn', n: 260 }, stars: ['time', 60, 35],
+    goal: { kind: 'turn', n: 300 }, stars: ['time', 70, 45],
   }),
   level({
     id: 'market-morning', name: 'Market Morning', place: 'Little Tupping',
@@ -270,7 +270,7 @@ export const DROVE: DroveLevel[] = [
       tide: { every: 28, move: 4, hold: 8 },
       trees: [[12, 11], [104, 14]],
     },
-    goal: { kind: 'fold', n: 340, fold: { kind: 'circle', x: 99, y: 25, r: 12 } }, stars: ['time', 60, 42],
+    goal: { kind: 'fold', n: 340, fold: { kind: 'circle', x: 99, y: 25, r: 12 } }, stars: ['time', 45, 34],
   }),
   level({
     id: 'cut-off', name: 'Cut Off', place: 'The Saltings',
