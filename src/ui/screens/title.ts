@@ -35,6 +35,7 @@ export function titleScreen(app: App): Screen {
 
 export function playScreen(app: App): Screen {
   const back = () => app.go(titleScreen);
+  app.warm();
   const mode = (tone: string, title: string, text: string, go: () => void, first = false) =>
     h('button', { class: `tile ${tone}`, 'data-first': first, onclick: go }, h('b', {}, title), h('span', {}, text));
   return {

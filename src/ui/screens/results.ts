@@ -17,7 +17,9 @@ export function remark(r: MatchResult): string {
   if (w < 0) return 'The sheep are as surprised as you are.';
   const total = sim.n || 1, share = sim.counts[w] / total;
   const second = Math.max(0, ...sim.colours.filter((c) => c !== w).map((c) => sim.counts[c]));
-  if (share > 0.97) return 'Not one left over.';
+  if (sim.loose === 0 && second === 0) return 'Not one left over.';
+  if (second === 0) return sim.loose > total * 0.12 ? `Nobody else has any. ${num(sim.loose)} were never asked.` : `Nobody else has any. ${num(sim.loose)} ${sim.loose === 1 ? 'has' : 'have'} yet to notice.`;
+  if (share > 0.97) return 'Hardly any left over.';
   if (sim.counts[w] - second < total * 0.03) return `By ${num(sim.counts[w] - second)} sheep. Somebody will want that again.`;
   if (sim.loose > total * 0.12) return `${num(sim.loose)} sheep were never asked.`;
   return `${num(sim.counts[w])} sheep, ${num(second)} for whoever came next.`;

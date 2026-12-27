@@ -74,7 +74,7 @@ export function resultTitle(sim: Sim): string {
   const w = sim.winner;
   if (w < 0) return 'Dead heat';
   const dye = cap(FLOCKS[w].dye);
-  return sim.colours.every((c) => c === w || sim.counts[c] === 0) ? `Every sheep is ${FLOCKS[w].dye}` : `${dye} takes the hill`;
+  return sim.loose === 0 && sim.colours.every((c) => c === w || sim.counts[c] === 0) ? `Every sheep is ${FLOCKS[w].dye}` : `${dye} takes the hill`;
 }
 
 /** Owns the picture, the sound and the clock for as long as the page is open. Matches come and go on it. */

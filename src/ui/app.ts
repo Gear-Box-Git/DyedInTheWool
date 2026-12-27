@@ -1,6 +1,7 @@
 import type { MatchConfig, MapDef, RamInput } from '../contracts.ts';
 import type { DroveLevel } from '../drove/levels.ts';
 import { Stage, type MatchResult, type OnlineMatchLike } from '../game/session.ts';
+import { MAPS } from '../maps.ts';
 import { drawMapThumb } from '../maps/thumb.ts';
 import { createPortraits } from '../render/portrait.ts';
 import { Barn } from './barn.ts';
@@ -63,6 +64,7 @@ export class App {
   readonly plans: Partial<Record<Plan['mode'], Plan>> = {};
   private screen: Screen | null = null;
   private launch: Launch | null = null;
+  private warmed = false;
   private shownAt = 0;
   private holdUntil = 0;
   private pads = 0;
@@ -101,7 +103,18 @@ export class App {
     });
     lobby.onStart((online) => this.play({ config: () => online.config, online, from: () => onlineScreen(this, '') }));
     this.applySettings();
-    this.home();
+    // The words first. The field behind them takes longer to build, so it waits until they are on the screen.
+    this.show(titleScreen(this));
+    requestAnimationFrame(() => setTimeout(() => { if (!this.stage.playing) this.stage.menu(); }));
+  }
+
+  /** Draw the rams and lands for the set-up pages, one piece at a time, while a page that does not move is up. */
+  warm(): void {
+    if (this.warmed) return;
+    this.warmed = true;
+    const jobs = [() => { this.portrait(0); }, ...MAPS.flatMap((m, i) => [() => { this.thumb(m, 200, 112); }, ...(i ? [] : [() => { this.thumb(m, 800, 450); }])])];
+    const next = () => { jobs.shift()?.(); if (jobs.length) setTimeout(next, 16); };
+    setTimeout(next, 60);
   }
 
   applySettings(): void {
