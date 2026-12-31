@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DROVE, droveGoalText, droveStars, judgeDrove, type DroveLevel } from '../src/drove/levels.ts';
+import { DROVE, droveGoalText, droveStars, judgeDrove, roadOf, ROADS, type DroveLevel } from '../src/drove/levels.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { SOLVE, STAY, play, winnable } from './driver.ts';
 
@@ -9,9 +9,9 @@ const start = (l: DroveLevel, colour = 0) => {
 };
 
 describe('the long drove', () => {
-  it('is twenty short levels, each with its own trick', () => {
-    expect(DROVE.length).toBe(20);
-    for (const k of ['id', 'name', 'teach'] as const) expect(new Set(DROVE.map((l) => l[k])).size).toBe(20);
+  it('is two roads of twenty short levels, each with its own trick', () => {
+    expect(ROADS.map((r) => r.stops.length)).toEqual([20, 20]);
+    for (const k of ['id', 'name', 'teach'] as const) expect(new Set(DROVE.map((l) => l[k])).size).toBe(DROVE.length);
     for (const l of DROVE) {
       const secs = l.config(1).params!.matchSeconds!;
       expect(secs).toBeGreaterThan(30); expect(secs).toBeLessThanOrEqual(180);
@@ -21,6 +21,10 @@ describe('the long drove', () => {
       expect([l.name, l.teach, droveGoalText(l), ...(l.hints ?? []).map((h) => h.text)].join(' ')).not.toMatch(/[—–!]/);
       if (l.goal.kind === 'turn') expect(l.config(1).loose, l.id).toBe(0);
     }
+  });
+  it('knows which road a stop is on', () => {
+    for (const r of ROADS) for (const l of r.stops) expect(roadOf(l.id)).toBe(r);
+    expect(roadOf(undefined)).toBe(ROADS[0]);
   });
   it('lets you be any colour, with rivals in the others', () => {
     for (const l of DROVE) for (let c = 0; c < 4; c++) {
@@ -46,7 +50,7 @@ describe('the long drove', () => {
   });
 });
 
-// The later half is in drove-late.test.ts so that the two run side by side.
+// The rest are in drove-late.test.ts and drove-home.test.ts so that they run side by side.
 describe('every level can be won with its own trick', () => {
   it.each(DROVE.slice(0, 14).map((l) => [l.id, l] as const))('%s', (_, l) => expect(winnable(l, judgeDrove)).toBe(true), 30000);
 });

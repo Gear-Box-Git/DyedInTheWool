@@ -114,7 +114,7 @@ describe('battle maps', () => {
 });
 
 it('land is built without maths that differs between browsers', () => {
-  for (const f of ['src/maps.ts', 'src/maps/battle.ts', 'src/maps/shape.ts', 'src/drove/levels.ts'])
+  for (const f of ['src/maps.ts', 'src/maps/battle.ts', 'src/maps/shape.ts', 'src/drove/level.ts', 'src/drove/levels.ts', 'src/drove/home.ts'])
     expect(readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ''), f).not.toMatch(/Math\.(?!(?:abs|ceil|floor|imul|max|min|round|sqrt)\b)|\*\*/);
 });
 it('every map has a picture for the menus', () => {

@@ -7,7 +7,7 @@
 import { DROVE, droveStars, judgeDrove } from '../src/drove/levels.ts';
 import { human, naive, play, realBot, SOLVE } from '../tests/driver.ts';
 
-const [which = '1-20', seeds = '5', who = 'novice,trick,still'] = process.argv.slice(2);
+const [which = '1-40', seeds = '5', who = 'novice,trick,still'] = process.argv.slice(2);
 const picked = which.split(',').flatMap((p) => { const [a, b = a] = p.split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, i) => a + i); });
 for (const n of picked) {
   const l = DROVE[n - 1], line = [`${String(n).padStart(2)} ${l.id.padEnd(18)}`];

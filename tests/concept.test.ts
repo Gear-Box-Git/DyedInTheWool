@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DROVE } from '../src/drove/levels.ts';
+import { DROVE, ROADS } from '../src/drove/levels.ts';
 import { MAPS } from '../src/maps.ts';
 import { PARAMS as P } from '../src/sim/params.ts';
 
@@ -12,9 +12,9 @@ describe('the promises', () => {
   it('keeps the bell', () => {
     expect([P.bellSeconds, P.bellCooldown, P.bellSpeed, P.bellShove]).toEqual([3, 12, 2, 0.5]);
   });
-  it('has twenty stops on the long drove', () => {
-    expect(DROVE.length).toBe(20);
-    expect(new Set(DROVE.map((l) => l.id)).size).toBe(20);
+  it('has twenty stops on the long drove down to the sea', () => {
+    expect(ROADS[0].stops.length).toBe(20);
+    expect(new Set(DROVE.map((l) => l.id)).size).toBe(DROVE.length);
     expect(new Set(MAPS.map((m) => m.id)).size).toBe(MAPS.length);
   });
 });

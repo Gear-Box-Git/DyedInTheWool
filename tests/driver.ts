@@ -153,6 +153,11 @@ const gather: Script = (h) => { const p = h.strays(); return p ? h.go(p) : STAY;
 const wrap: Script = (h) => h.wrap(foe(h));
 const weakest = (h: Hand) => h.sim.colours.filter((c) => c !== h.me && h.sim.counts[c] > 0).sort((a, b) => h.sim.counts[a] - h.sim.counts[b])[0] ?? h.me;
 
+const nearest = (h: Hand) => {
+  const far = (c: number) => { const f = h.flock(c); return Math.hypot(f.x - h.ram.x, f.y - h.ram.y); };
+  return h.sim.colours.filter((c) => c !== h.me && h.sim.counts[c] > 0).sort((a, b) => far(a) - far(b))[0] ?? h.me;
+};
+
 /** One honest way through each level, using the trick it teaches. */
 export const SOLVE: Record<string, () => Script> = {
   'first-light': () => (h) => { const p = h.sim.counts[h.me] < 150 && h.strays(); return h.go(p || [58, 13]); },
@@ -175,6 +180,31 @@ export const SOLVE: Record<string, () => Script> = {
   'red-sky': () => wrap,
   'neap-tide': () => (h, t) => (t < 45 && h.sim.loose > 60 ? gather(h, t) : h.wrap(weakest(h))),
   'the-sea': () => (h, t) => (h.sim.counts[h.me] < 780 ? (t < 50 ? gather(h, t) : h.wrap(weakest(h))) : h.go([88, 40])),
+
+  // The road home.
+  'about-turn': () => (h) => { const p = h.sim.counts[h.me] < 345 && h.strays(); return h.go(p || [96, 13]); },
+  'cockle-sands': () => gather,
+  'stepping-stones': () => walk([[105, 43]]),
+  'island-living': () => {
+    const on = (x: number, y: number) => Math.hypot(x - 60, y - 32) < 19;
+    return (h, t) => { const k = Math.floor(t / 6) % 2 ? 1 : 2; return h.guard(foe(h, h.sim.counts[foe(h, k)] > 0 ? k : 3 - k), [60, 32], on); };
+  },
+  'three-ditches': () => (h) => h.go([56, 41]),
+  'duck-ponds': () => (h, t) => (t < 45 ? gather(h, t) : h.wrap(weakest(h))),
+  'the-oxbow': () => (h, t) => (t < 9 ? h.go([90, 30]) : wrap(h, t)),
+  'two-bridges': () => { const round = walk([[46, 12], [70, 12], [94, 26]]); return (h, t) => (t < 14 ? round(h, t) : wrap(h, t)); },
+  'the-snail': () => (h) => h.go([62, 32], h.ram.cool <= 0),
+  'four-yards': () => (h, t) => (t < 60 ? gather(h, t) : h.wrap(weakest(h))),
+  'the-maze': () => wrap,
+  'high-street': () => { const round = walk([[24, 10], [92, 10], [92, 31]]); return (h, t) => (t < 14 ? round(h, t) : wrap(h, t)); },
+  crossroads: () => (h, t) => (t < 45 ? gather(h, t) : h.wrap(weakest(h))),
+  'hagg-wood': () => (h, t) => (t < 60 ? gather(h, t) : h.wrap(weakest(h))),
+  'both-ends': () => (h) => h.wrap(h.sim.counts[foe(h)] > 30 ? foe(h) : foe(h, 2)),
+  'toll-gates': () => (h) => { const k = [1, 2, 3].find((i) => h.sim.counts[foe(h, i)] > 25); return k && h.sim.counts[h.me] < 495 ? h.wrap(foe(h, k), 4, 4) : h.go([105, 16]); },
+  'three-to-one': () => (h) => h.wrap(nearest(h)),
+  'last-of-the-light': () => (h, t) => (t < 40 ? gather(h, t) : h.wrap(weakest(h))),
+  'the-top-gate': () => wrap,
+  home: () => (h, t) => (h.sim.counts[h.me] < 740 ? (t < 50 ? gather(h, t) : h.wrap(weakest(h))) : h.go([95, 27])),
 };
 
 /** A person who has read nothing: walks to the marked ground, else to the nearest white sheep, else straight at a rival. */

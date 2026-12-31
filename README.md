@@ -26,7 +26,7 @@ You steer one ram with a bell. Thousands of sheep pour after it like water. Surr
 | ![Gathering](docs/pictures/gather.jpg) **Home Hill.** Every match opens on a hillside of undyed sheep. | ![Three Fords](docs/pictures/fords.jpg) **Three Fords.** Hold a crossing and you hold back a bigger flock. |
 | ![Low Tide](docs/pictures/tide.jpg) **Low Tide.** The sand paths flood every minute and cut flocks in two. | ![Market Day](docs/pictures/market.jpg) **Market Day.** Streets split your flock into streams. |
 | ![Round Wood](docs/pictures/wood.jpg) **Round Wood.** One big wood, two ways round. | ![Sundown](docs/pictures/sundown.jpg) **Sundown.** In the last minute shoving works twice as fast. |
-| ![The Long Drove](docs/pictures/drove.jpg) **The Long Drove.** Twenty stops from the hills to the sea, each with one trick. | ![A blanket](docs/pictures/blanket.jpg) **The blanket.** Read the match from top to bottom, then hang it in your barn. |
+| ![The Long Drove](docs/pictures/drove.jpg) **The Long Drove.** Two roads, to the sea and home again. Forty stops, each with its own land and its own trick. | ![A blanket](docs/pictures/blanket.jpg) **The blanket.** Read the match from top to bottom, then hang it in your barn. |
 
 - Against one to three computer rams, at four levels.
 - Sofa play for two to four on one screen.
