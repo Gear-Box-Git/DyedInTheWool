@@ -26,7 +26,7 @@ export function titleScreen(app: App): Screen {
           h('button', { class: 'cut main', 'data-first': true, 'data-quiet': true, onclick: () => startPlan(app, 'solo', () => titleScreen(app)) },
             h('b', {}, 'Play'), h('span', {}, `As ${FLOCKS[Math.max(0, me)].name}, on ${/^the /i.test(map.name) ? map.name.replace(/^The/, 'the') : map.name}`)),
           item('Pick a match', 'Friends, teams, other hills', playScreen),
-          item('The long drove', done ? `${done} of ${DROVE.length} stops` : `${DROVE.length} stops, hills to sea`, droveScreen),
+          item('The long drove', done ? `${done} of ${DROVE.length} stops` : `${DROVE.length} stops, to the sea and back`, droveScreen),
           item('The barn', hung ? `${hung} blanket${hung === 1 ? '' : 's'} hanging` : 'Where the blankets go', barnScreen),
           item('How to play', 'It is mostly standing', howScreen),
           item('Settings', 'Sound, picture, controls', (a) => settingsScreen(a))))),

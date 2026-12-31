@@ -10,7 +10,7 @@ and a surrounded flock that fades to white and turns.
 | `src/sim` | The match itself. No graphics, no clock, no randomness of its own. Same inputs, same result, everywhere. |
 | `src/render` | The 3D picture (three.js, all models built in code). |
 | `src/game` | Running a match in real time, computer rams, controls. |
-| `src/maps.ts`, `src/drove` | The land, and the 20-map solo journey. |
+| `src/maps.ts`, `src/drove` | The land, and the 40-map solo journey. |
 | `src/ui` | Menus, the score bar, the blanket and the barn. |
 | `src/audio` | Every sound, synthesised. |
 | `src/net` | Online play: stick positions only, over a direct browser-to-browser link. |
